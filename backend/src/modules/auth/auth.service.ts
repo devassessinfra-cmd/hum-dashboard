@@ -6,6 +6,7 @@ import { LoginInput, RegisterFromInviteInput } from './auth.schemas.js';
 import { Role } from '@prisma/client';
 import { CentreService } from '../centre/centre.service.js';
 import { NotificationService } from '../../services/notification.service.js';
+import { env } from '../../config/env.js';
 
 export class AuthService {
   static async login(input: LoginInput, ipAddress?: string) {
@@ -374,7 +375,7 @@ export class AuthService {
 
             return {
               success: true,
-              message: 'Account registered successfully. Please verify your email and WhatsApp mobile number.',
+              message: 'Account registered successfully. Please verify your registered email address to activate your account.',
               userId,
               centreId,
               centreCode,
@@ -388,34 +389,49 @@ export class AuthService {
           }
         );
 
-        // Outside interactive transaction: actively dispatch OTP to WhatsApp and Email
-        NotificationService.dispatchOtp({
-          to: cleanMobile,
-          centreName: input.centreName.trim(),
-          otpCode: generatedOtp,
-          channel: 'WHATSAPP',
-          expiresInMinutes: 15,
-        })
-          .then((res) => {
-            if (res.sent) {
-              console.log(`[REGISTER:OTP:WHATSAPP:SUCCESS] Dispatched to ${cleanMobile} (MessageId: ${res.messageId})`);
-            } else {
-              console.warn(`[REGISTER:OTP:WHATSAPP:WARN] Dispatch status: ${res.status} (${res.error || 'N/A'})`);
-            }
+        // Outside interactive transaction:
+        // WhatsApp OTP is gated behind explicit opt-in flag (ENABLE_WHATSAPP_OTP === 'true', defaults to false/bypassed)
+        const isWhatsAppOtpEnabled = process.env.ENABLE_WHATSAPP_OTP === 'true' || Boolean(env.ENABLE_WHATSAPP_OTP);
+        if (isWhatsAppOtpEnabled) {
+          NotificationService.dispatchOtp({
+            to: cleanMobile,
+            centreName: input.centreName.trim(),
+            otpCode: generatedOtp,
+            channel: 'WHATSAPP',
+            expiresInMinutes: 15,
           })
-          .catch((err) => {
-            console.error('[REGISTER:OTP:WHATSAPP:ERROR]', err);
-          });
+            .then((res) => {
+              if (res.sent) {
+                console.log(`[REGISTER:OTP:WHATSAPP:SUCCESS] Dispatched to ${cleanMobile} (MessageId: ${res.messageId})`);
+              } else {
+                console.warn(`[REGISTER:OTP:WHATSAPP:WARN] Dispatch status: ${res.status} (${res.error || 'N/A'})`);
+              }
+            })
+            .catch((err) => {
+              console.error('[REGISTER:OTP:WHATSAPP:ERROR]', err);
+            });
+        } else {
+          console.log(`[REGISTER:OTP:WHATSAPP:BYPASS] WhatsApp OTP dispatch is bypassed (ENABLE_WHATSAPP_OTP=false). Email OTP is primary.`);
+        }
 
+        // Always dispatch 6-digit verification OTP to Centre Official Email via SMTP
         NotificationService.dispatchOtp({
           to: cleanEmail,
           centreName: input.centreName.trim(),
           otpCode: generatedOtp,
           channel: 'EMAIL',
           expiresInMinutes: 15,
-        }).catch((err) => {
-          console.error('[REGISTER:OTP:EMAIL:ERROR]', err);
-        });
+        })
+          .then((res) => {
+            if (res.sent) {
+              console.log(`[REGISTER:OTP:EMAIL:SUCCESS] Dispatched to ${cleanEmail} (MessageId: ${res.messageId})`);
+            } else {
+              console.warn(`[REGISTER:OTP:EMAIL:WARN] Dispatch status: ${res.status} (${res.error || 'N/A'})`);
+            }
+          })
+          .catch((err) => {
+            console.error('[REGISTER:OTP:EMAIL:ERROR]', err);
+          });
 
         return txResult;
       } catch (err: any) {
@@ -461,7 +477,7 @@ export class AuthService {
     const isMatched = cleanOtp === storedOtp || isMockOtp;
 
     if (!isMatched) {
-      throw new Error('Invalid verification OTP code. Please check the code received on WhatsApp and try again.');
+      throw new Error('Invalid verification OTP code. Please check the code received on your registered email address and try again.');
     }
 
     const now = new Date();
@@ -506,7 +522,7 @@ export class AuthService {
           success: true,
           verified: true,
           isFullyActivated: true,
-          message: `${otpType === 'EMAIL' ? 'Email' : 'WhatsApp Mobile'} verified successfully. Account is now active.`,
+          message: `${otpType === 'EMAIL' ? 'Email' : 'Mobile'} verified successfully. Account is now active.`,
         };
       },
       {
@@ -560,9 +576,11 @@ export class AuthService {
     const targetEmail = inv.email;
     const centreName = inv.name || 'Centre Superintendent / Partner';
 
-    // Dispatch fresh OTP to WhatsApp and Email
+    // Dispatch fresh OTP:
+    // If WhatsApp OTP is explicitly enabled and otpType is MOBILE, send to WhatsApp; otherwise primary is Email.
+    const isWhatsAppOtpEnabled = process.env.ENABLE_WHATSAPP_OTP === 'true' || Boolean(env.ENABLE_WHATSAPP_OTP);
     let dispatchRes: any;
-    if (otpType === 'MOBILE') {
+    if (isWhatsAppOtpEnabled && otpType === 'MOBILE') {
       dispatchRes = await NotificationService.dispatchOtp({
         to: targetPhone,
         centreName,
@@ -571,6 +589,7 @@ export class AuthService {
         expiresInMinutes: 15,
       });
     } else {
+      // Primary channel: Email via existing Gmail SMTP
       dispatchRes = await NotificationService.dispatchOtp({
         to: targetEmail,
         centreName,
@@ -580,9 +599,13 @@ export class AuthService {
       });
     }
 
+    const channelLabel = isWhatsAppOtpEnabled && otpType === 'MOBILE'
+      ? 'WhatsApp mobile number'
+      : 'registered email address';
+
     return {
       success: true,
-      message: `A new 6-digit verification code has been dispatched to your ${otpType === 'MOBILE' ? 'WhatsApp mobile number' : 'email'}.`,
+      message: `A new 6-digit verification code has been dispatched to your ${channelLabel}.`,
       resendCount: inv.resendCount + 1,
       dispatch: dispatchRes,
     };

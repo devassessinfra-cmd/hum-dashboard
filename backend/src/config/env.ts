@@ -44,6 +44,7 @@ const envSchema = z
     SMTP_FROM: z.string().default('OECM Portal <no-reply@oemportal.in>'),
 
     // WhatsApp Dispatch Configuration
+    ENABLE_WHATSAPP_OTP: z.string().optional().default('false').transform((val) => val === 'true'),
     WHATSAPP_API_URL: z.string().optional(),
     WHATSAPP_API_KEY: z.string().optional(),
     WHATSAPP_TOKEN: z.string().optional(),
