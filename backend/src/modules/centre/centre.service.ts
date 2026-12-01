@@ -1020,6 +1020,146 @@ export class CentreService {
           }
         }
 
+        // Compute & persist draft submodule statuses (never overwriting terminal/review statuses)
+        const hasVal = (v: any) => v !== undefined && v !== null && String(v).trim() !== '';
+        const hasAny = (obj: any, keys: string[], allowFalse = false) =>
+          !!obj &&
+          keys.some((k) => {
+            const v = obj[k];
+            if (typeof v === 'boolean') return allowFalse ? true : v === true;
+            return hasVal(v);
+          });
+
+        const basicKeys = [
+          'centreName', 'centreCategory', 'organizationType', 'centreType', 'regionId',
+          'centreAddress', 'stateName', 'cityName', 'taluka', 'district', 'pincode',
+          'eduCode', 'tcCode', 'venueStatus', 'googleMapLink', 'officialEmail',
+          'centreOfficialEmail', 'officialMobile', 'alternateMobile', 'actualNodes',
+          'examNodes', 'totalNodes', 'previousEduExam', 'busStandDistanceKm',
+          'busStandName', 'railwayStationDistanceKm', 'railwayStationName',
+          'mainRoadDistanceKm', 'canteenRemarks',
+        ];
+        const basicTriBoolKeys = ['previousExamConducted', 'signBoardsAvailable', 'canteenArrangement'];
+        const basicHasAny =
+          hasAny(data, basicKeys) ||
+          basicTriBoolKeys.some((k) => typeof data?.[k] === 'boolean');
+        const basicComplete =
+          hasVal(data?.centreName) &&
+          hasVal(data?.centreCategory) &&
+          (hasVal(data?.centreType) || hasVal(data?.organizationType)) &&
+          hasVal(data?.centreAddress) &&
+          hasVal(data?.stateName) &&
+          hasVal(data?.cityName) &&
+          hasVal(data?.pincode) &&
+          (hasVal(data?.officialEmail) || hasVal(data?.centreOfficialEmail)) &&
+          hasVal(data?.officialMobile) &&
+          hasVal(data?.actualNodes) &&
+          hasVal(data?.examNodes);
+
+        await CentreService.upsertDraftSubmoduleStatus(
+          tx,
+          centreId,
+          'BASIC_INFO',
+          basicComplete ? 'COMPLETED' : basicHasAny ? 'IN_PROGRESS' : 'NOT_STARTED'
+        );
+
+        const contactsArr = Array.isArray(data.contacts) ? data.contacts : [];
+        const personnelHasAny = contactsArr.some((c: any) =>
+          hasAny(c, [
+            'fullName', 'designation', 'contactNumber', 'email', 'aadhaarNumber',
+            'fatherName', 'motherName', 'permanentAddress', 'currentAddress',
+            'photoUrl', 'idProofUrl', 'policeVerificationUrl', 'tcaLetterUrl',
+          ])
+        );
+        const ownerContact = contactsArr.find((c: any) => c.personType === 'Owner');
+        const personnelComplete =
+          !!ownerContact &&
+          hasVal(ownerContact.fullName) &&
+          hasVal(ownerContact.contactNumber) &&
+          String(ownerContact.contactNumber).trim().length === 10;
+        await CentreService.upsertDraftSubmoduleStatus(
+          tx,
+          centreId,
+          'PERSONNEL',
+          personnelComplete ? 'COMPLETED' : personnelHasAny ? 'IN_PROGRESS' : 'NOT_STARTED'
+        );
+
+        const infData = data.infrastructure || {};
+        const buildingTriKeys = [
+          'elevatorAvailable', 'wheelchairAvailable', 'suitablePwd', 'rampFacility',
+          'railingSupport', 'serverRoomAvailable', 'acInServerRoom', 'serverRoomUpsNetwork',
+          'dedicatedServerRoom', 'serverRoomCctvAvailable',
+        ];
+        const buildingKeys = [
+          'buildingType', 'specifiedBuildingType', 'noOfFloors', 'noOfLifts',
+          'noOfEntryGates', 'noOfExitGates', 'buildingNameWing', 'floorBuildingDetails',
+          'washroomsEachFloor', 'maleWashroomsEachFloor', 'femaleWashroomsEachFloor',
+          'noOfCctvCameras', 'cctvAreas', 'drinkingWaterArea', 'serverRoomCctvCount',
+          'parkingAvailable', 'candidateParkingInside', 'receptionArea', 'waitingArea',
+          'maleWashroom', 'femaleWashroom', 'separateWashrooms', 'drinkingWater',
+          'acAvailable', 'lockerFacility', 'separateEntryExit', 'cctvLobby',
+          'printerAvailable', 'jammerAvailable', 'phFriendly',
+        ];
+        const buildingHasAny =
+          (Array.isArray(data.buildings) && data.buildings.length > 0) ||
+          hasAny(infData, buildingKeys) ||
+          buildingTriKeys.some((k) => typeof infData[k] === 'boolean');
+        await CentreService.upsertDraftSubmoduleStatus(
+          tx,
+          centreId,
+          'BUILDING_INFRA',
+          buildingHasAny ? 'IN_PROGRESS' : 'NOT_STARTED'
+        );
+
+        const powerTriKeys = [
+          'electricityConnectionAvailable', 'electricityBillAvailable', 'upsAvailable',
+          'gensetAvailable', 'fireExtinguisherAvailable', 'fireNocAvailable',
+          'emergencyExitAvailable', 'firstAidAvailable', 'medicalFacilityNearby',
+        ];
+        const powerKeys = [
+          'electricityProvider', 'connectionType', 'specifiedConnectionType',
+          'sanctionedLoadKw', 'avgMonthlyKwh', 'upsCapacityKva', 'upsModel',
+          'upsBackupDurationMins', 'gensetCapacityKva', 'generatorFuelType',
+          'generatorModel', 'ispName', 'bandwidthMbps', 'primaryIsp',
+          'primaryBandwidthMbps', 'secondaryIsp', 'secondaryBandwidthMbps',
+          'lanSpeed', 'fireExtinguishersCount', 'nearestHospitalDistanceKm',
+          'nearestMedicalFacilityName', 'ambulanceContactNumber',
+          'dhcpAvailable', 'doctorOnCall',
+        ];
+        const powerHasAny =
+          hasAny(infData, powerKeys) ||
+          powerTriKeys.some((k) => typeof infData[k] === 'boolean');
+        await CentreService.upsertDraftSubmoduleStatus(
+          tx,
+          centreId,
+          'POWER_NETWORK',
+          powerHasAny ? 'IN_PROGRESS' : 'NOT_STARTED'
+        );
+
+        const bankData = data.bankAccount || {};
+        const bankHasAny = hasAny(bankData, [
+          'accountName', 'bankName', 'branchName', 'accountNumber',
+          'ifscCode', 'accountType', 'cancelledChequeUrl', 'proofFileName',
+        ]);
+        const bankComplete =
+          hasVal(bankData.accountName) &&
+          hasVal(bankData.bankName) &&
+          hasVal(bankData.accountNumber) &&
+          hasVal(bankData.ifscCode) &&
+          String(bankData.ifscCode).trim().length === 11 &&
+          hasVal(bankData.accountType);
+        await CentreService.upsertDraftSubmoduleStatus(
+          tx,
+          centreId,
+          'BANK_DETAILS',
+          bankComplete ? 'COMPLETED' : bankHasAny ? 'IN_PROGRESS' : 'NOT_STARTED'
+        );
+
+        const docsCount = await tx.centreDocument.count({ where: { centreId } });
+        if (docsCount > 0) {
+          await CentreService.upsertDraftSubmoduleStatus(tx, centreId, 'DOCUMENTS', 'IN_PROGRESS');
+        }
+
         // Log Draft Save Audit
         await tx.auditLog.create({
           data: {
@@ -1032,11 +1172,16 @@ export class CentreService {
           },
         });
 
-        return savedCentre;
+        const submoduleReviews = await tx.centreSubmoduleReview.findMany({
+          where: { centreId },
+          orderBy: { submoduleKey: 'asc' },
+        });
+
+        return { ...savedCentre, submoduleReviews };
       },
       {
         timeout: 30000,
-        maxWait: 10000,
+        maxWait: 15000,
       }
     );
       } catch (err: any) {
@@ -1049,6 +1194,53 @@ export class CentreService {
       }
     }
     throw new Error('Failed to save draft. Please try again.');
+  }
+
+  /**
+   * Updates or creates a draft submodule status row without overwriting terminal/review statuses.
+   */
+  private static async upsertDraftSubmoduleStatus(
+    tx: any,
+    centreId: string,
+    submoduleKey: string,
+    targetStatus: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED'
+  ) {
+    const PROTECTED = new Set([
+      'VERIFIED',
+      'REWORK_REQUIRED',
+      'SUBMITTED',
+      'UNDER_AUDIT',
+      'PM_REVIEW',
+    ]);
+    const existing = await tx.centreSubmoduleReview.findUnique({
+      where: {
+        centreId_submoduleKey_sectionKey: {
+          centreId,
+          submoduleKey,
+          sectionKey: '',
+        },
+      },
+    });
+    if (existing && PROTECTED.has(existing.status)) {
+      return;
+    }
+    if (existing) {
+      if (existing.status !== targetStatus) {
+        await tx.centreSubmoduleReview.update({
+          where: { id: existing.id },
+          data: { status: targetStatus },
+        });
+      }
+    } else if (targetStatus !== 'NOT_STARTED') {
+      await tx.centreSubmoduleReview.create({
+        data: {
+          centreId,
+          submoduleKey,
+          sectionKey: '',
+          status: targetStatus,
+        },
+      });
+    }
   }
 
   /**
@@ -1194,6 +1386,14 @@ export class CentreService {
             where: { id: centre.id },
             data: { organizationType: orgVal },
           });
+        }
+
+        await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'DOCUMENTS', 'IN_PROGRESS');
+        if (
+          payload.documentType === 'cancelled_cheque' ||
+          payload.documentType === 'bank_passbook'
+        ) {
+          await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'BANK_DETAILS', 'IN_PROGRESS');
         }
 
         await tx.auditLog.create({
@@ -1347,6 +1547,38 @@ export class CentreService {
           data: { replacedById: newAsset.id },
         });
       }
+
+      const fieldLower = String(payload.fieldKey || '').toLowerCase();
+      const entityUpper = String(payload.entityType || '').toUpperCase();
+      let mediaSubmodule = 'BUILDING_INFRA';
+      if (
+        entityUpper.includes('CONTACT') ||
+        entityUpper.includes('PERSONNEL') ||
+        fieldLower.includes('owner') ||
+        fieldLower.includes('electrician') ||
+        fieldLower.includes('cs_') ||
+        fieldLower.includes('it_')
+      ) {
+        mediaSubmodule = 'PERSONNEL';
+      } else if (
+        fieldLower.includes('ups') ||
+        fieldLower.includes('generator') ||
+        fieldLower.includes('genset') ||
+        fieldLower.includes('isp') ||
+        fieldLower.includes('network') ||
+        fieldLower.includes('electricity') ||
+        fieldLower.includes('fire')
+      ) {
+        mediaSubmodule = 'POWER_NETWORK';
+      } else if (fieldLower.includes('cheque') || fieldLower.includes('bank')) {
+        mediaSubmodule = 'BANK_DETAILS';
+      }
+      await CentreService.upsertDraftSubmoduleStatus(
+        tx,
+        resolvedCentreId,
+        mediaSubmodule,
+        'IN_PROGRESS'
+      );
 
       await tx.auditLog.create({
         data: {

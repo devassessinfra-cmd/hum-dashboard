@@ -274,11 +274,184 @@ export default function MyCentreProfilePage() {
     loadProfile();
   }, [loadProfile]);
 
-  // ── Helper: Get Submodule Review Status ────────────────────────────────────
+  // ── Helper: Dynamic & Persisted Submodule Review Status ──────────────────
+  const PROTECTED_REVIEW_STATUSES = new Set([
+    'REWORK_REQUIRED',
+    'VERIFIED',
+    'SUBMITTED',
+    'UNDER_AUDIT',
+    'PM_REVIEW',
+  ]);
+
+  const computeSubmoduleStatus = (submoduleKey) => {
+    const hasVal = (v) => v !== undefined && v !== null && String(v).trim() !== '';
+
+    if (submoduleKey === SUBMODULE_KEYS.BASIC_INFO) {
+      const anyFilled = Object.entries(basicInfo).some(([, v]) =>
+        typeof v === 'boolean' ? true : hasVal(v)
+      );
+      const isComplete =
+        hasVal(basicInfo.centreName) &&
+        hasVal(basicInfo.centreCategory) &&
+        (hasVal(basicInfo.centreType) || hasVal(basicInfo.organizationType)) &&
+        hasVal(basicInfo.centreAddress) &&
+        hasVal(basicInfo.stateName) &&
+        hasVal(basicInfo.cityName) &&
+        hasVal(basicInfo.pincode) &&
+        (hasVal(basicInfo.officialEmail) || hasVal(basicInfo.centreOfficialEmail)) &&
+        hasVal(basicInfo.officialMobile) &&
+        hasVal(basicInfo.actualNodes) &&
+        hasVal(basicInfo.examNodes);
+      return isComplete ? 'COMPLETED' : anyFilled ? 'IN_PROGRESS' : 'NOT_STARTED';
+    }
+
+    if (submoduleKey === SUBMODULE_KEYS.PERSONNEL) {
+      const pFields = [
+        'fullName', 'designation', 'contactNumber', 'email', 'aadhaarNumber',
+        'fatherName', 'motherName', 'permanentAddress', 'currentAddress',
+        'photoUrl', 'idProofUrl', 'policeVerificationUrl', 'tcaLetterUrl',
+      ];
+      const anyPersonnel =
+        ['owner', 'cs', 'it', 'electrician'].some((role) =>
+          pFields.some((f) => hasVal(personnel[role]?.[f]))
+        ) ||
+        mediaAssets.some(
+          (m) =>
+            ['PERSONNEL', 'CentreContact'].includes(m.entityType) ||
+            /owner|electrician|cs_|it_/i.test(m.fieldKey || '')
+        );
+      const isComplete =
+        hasVal(personnel.owner?.fullName) &&
+        String(personnel.owner?.contactNumber || '').trim().length === 10;
+      return isComplete ? 'COMPLETED' : anyPersonnel ? 'IN_PROGRESS' : 'NOT_STARTED';
+    }
+
+    if (submoduleKey === SUBMODULE_KEYS.DOCUMENTS) {
+      if (documents.length === 0) return 'NOT_STARTED';
+      const uploadedTypes = new Set(
+        documents.map((d) => String(d.documentType || '').toLowerCase())
+      );
+      const hasRegCert =
+        uploadedTypes.has('registration_certificate') ||
+        uploadedTypes.has('shop_act') ||
+        uploadedTypes.has('msme_certificate') ||
+        uploadedTypes.has('establishment_documents');
+      const hasElecBill =
+        uploadedTypes.has('current_electricity_bill') ||
+        uploadedTypes.has('electricity_bill');
+      const commonDone =
+        uploadedTypes.has('mou') &&
+        uploadedTypes.has('nda') &&
+        hasRegCert &&
+        hasElecBill &&
+        uploadedTypes.has('notarized_affidavit') &&
+        uploadedTypes.has('willingness_letter') &&
+        uploadedTypes.has('signature_authorization');
+      return commonDone ? 'COMPLETED' : 'IN_PROGRESS';
+    }
+
+    if (submoduleKey === SUBMODULE_KEYS.BUILDING_INFRA) {
+      const triKeys = [
+        'elevatorAvailable', 'wheelchairAvailable', 'suitablePwd', 'rampFacility',
+        'railingSupport', 'serverRoomAvailable', 'acInServerRoom', 'serverRoomUpsNetwork',
+        'dedicatedServerRoom', 'serverRoomCctvAvailable',
+      ];
+      const strNumKeys = [
+        'buildingType', 'specifiedBuildingType', 'noOfFloors', 'noOfLifts',
+        'noOfEntryGates', 'noOfExitGates', 'buildingNameWing', 'floorBuildingDetails',
+        'washroomsEachFloor', 'maleWashroomsEachFloor', 'femaleWashroomsEachFloor',
+        'noOfCctvCameras', 'cctvAreas', 'drinkingWaterArea', 'serverRoomCctvCount',
+      ];
+      const boolTrueKeys = [
+        'parkingAvailable', 'candidateParkingInside', 'receptionArea', 'waitingArea',
+        'maleWashroom', 'femaleWashroom', 'separateWashrooms', 'drinkingWater',
+        'acAvailable', 'lockerFacility', 'separateEntryExit', 'cctvLobby',
+        'printerAvailable', 'jammerAvailable', 'phFriendly',
+      ];
+      const anyBuilding =
+        buildings.length > 0 ||
+        triKeys.some((k) => typeof infrastructure[k] === 'boolean') ||
+        strNumKeys.some((k) => hasVal(infrastructure[k])) ||
+        boolTrueKeys.some((k) => infrastructure[k] === true) ||
+        mediaAssets.some(
+          (m) =>
+            ['BUILDING', 'FLOOR', 'LAB', 'INFRASTRUCTURE'].includes(
+              String(m.entityType || '').toUpperCase()
+            ) && !/ups|generator|genset|isp|network|electricity|fire/i.test(m.fieldKey || '')
+        );
+      const isComplete =
+        buildings.length > 0 &&
+        hasVal(infrastructure.buildingType) &&
+        hasVal(infrastructure.noOfFloors);
+      return isComplete ? 'COMPLETED' : anyBuilding ? 'IN_PROGRESS' : 'NOT_STARTED';
+    }
+
+    if (submoduleKey === SUBMODULE_KEYS.POWER_NETWORK) {
+      const triKeys = [
+        'electricityConnectionAvailable', 'electricityBillAvailable', 'upsAvailable',
+        'gensetAvailable', 'fireExtinguisherAvailable', 'fireNocAvailable',
+        'emergencyExitAvailable', 'firstAidAvailable', 'medicalFacilityNearby',
+      ];
+      const strNumKeys = [
+        'electricityProvider', 'connectionType', 'specifiedConnectionType',
+        'sanctionedLoadKw', 'avgMonthlyKwh', 'upsCapacityKva', 'upsModel',
+        'upsBackupDurationMins', 'gensetCapacityKva', 'generatorFuelType',
+        'generatorModel', 'ispName', 'bandwidthMbps', 'primaryIsp',
+        'primaryBandwidthMbps', 'secondaryIsp', 'secondaryBandwidthMbps',
+        'lanSpeed', 'fireExtinguishersCount', 'nearestHospitalDistanceKm',
+        'nearestMedicalFacilityName', 'ambulanceContactNumber',
+      ];
+      const boolTrueKeys = ['dhcpAvailable', 'doctorOnCall'];
+      const anyPower =
+        triKeys.some((k) => typeof powerNetwork[k] === 'boolean') ||
+        strNumKeys.some((k) => hasVal(powerNetwork[k])) ||
+        boolTrueKeys.some((k) => powerNetwork[k] === true) ||
+        mediaAssets.some((m) =>
+          /ups|generator|genset|isp|network|electricity|fire/i.test(m.fieldKey || '')
+        );
+      const isComplete =
+        typeof powerNetwork.electricityConnectionAvailable === 'boolean' &&
+        typeof powerNetwork.upsAvailable === 'boolean' &&
+        (hasVal(powerNetwork.primaryIsp) || hasVal(powerNetwork.ispName));
+      return isComplete ? 'COMPLETED' : anyPower ? 'IN_PROGRESS' : 'NOT_STARTED';
+    }
+
+    if (submoduleKey === SUBMODULE_KEYS.BANK_DETAILS) {
+      const bankKeys = [
+        'accountName', 'bankName', 'branchName', 'accountNumber',
+        'ifscCode', 'accountType', 'cancelledChequeUrl', 'proofFileName',
+      ];
+      const anyBank = bankKeys.some((k) => hasVal(bank[k]));
+      const isComplete =
+        hasVal(bank.accountName) &&
+        hasVal(bank.bankName) &&
+        hasVal(bank.accountNumber) &&
+        String(bank.ifscCode || '').trim().length === 11 &&
+        hasVal(bank.accountType);
+      return isComplete ? 'COMPLETED' : anyBank ? 'IN_PROGRESS' : 'NOT_STARTED';
+    }
+
+    return 'NOT_STARTED';
+  };
+
   const getSubmoduleReview = (submoduleKey) => {
-    return submoduleReviews.find((r) => r.submoduleKey === submoduleKey) || {
-      status: 'NOT_STARTED',
-      reworkReason: null,
+    const rawReview = submoduleReviews.find((r) => r.submoduleKey === submoduleKey);
+    if (rawReview && PROTECTED_REVIEW_STATUSES.has(rawReview.status)) {
+      return rawReview;
+    }
+    const derivedStatus = computeSubmoduleStatus(submoduleKey);
+    const persistedStatus = rawReview?.status;
+    const finalStatus =
+      derivedStatus !== 'NOT_STARTED'
+        ? derivedStatus
+        : persistedStatus && persistedStatus !== 'NOT_STARTED'
+          ? persistedStatus
+          : 'NOT_STARTED';
+    return {
+      ...(rawReview || {}),
+      submoduleKey,
+      status: finalStatus,
+      reworkReason: rawReview?.reworkReason || null,
     };
   };
 
@@ -324,6 +497,9 @@ export default function MyCentreProfilePage() {
         setExistingCentre(res.data);
         if (res.data?.buildings && Array.isArray(res.data.buildings)) {
           setBuildings(res.data.buildings);
+        }
+        if (res.data?.submoduleReviews && Array.isArray(res.data.submoduleReviews)) {
+          setSubmoduleReviews(res.data.submoduleReviews);
         }
         return true;
       }
@@ -840,9 +1016,33 @@ export default function MyCentreProfilePage() {
                   >
                     <CheckCircle2 size={10} /> Verified
                   </span>
+                ) : rev.status === 'COMPLETED' ? (
+                  <span
+                    className="badge badge-success"
+                    style={{
+                      fontSize: '0.68rem',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
+                    }}
+                  >
+                    <CheckCircle2 size={10} /> COMPLETED
+                  </span>
+                ) : rev.status === 'IN_PROGRESS' ? (
+                  <span
+                    className="badge badge-warning"
+                    style={{
+                      fontSize: '0.68rem',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 3,
+                    }}
+                  >
+                    IN_PROGRESS
+                  </span>
                 ) : (
                   <span className="badge badge-subtle" style={{ fontSize: '0.68rem' }}>
-                    {rev.status || 'Draft'}
+                    {rev.status || 'NOT_STARTED'}
                   </span>
                 )}
               </div>
