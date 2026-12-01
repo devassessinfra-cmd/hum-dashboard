@@ -1,6 +1,7 @@
 import { prisma } from '../../config/database.js';
 import { Prisma, Role } from '@prisma/client';
 import { StorageService } from '../../services/storage.service.js';
+import { NotificationService } from '../notifications/notification.service.js';
 import { ReviewSubmoduleInput, UploadMediaAssetInput } from './centre.schemas.js';
 
 export function normalizeCentreType(type?: string | null): 'TRUST_SOCIETY' | 'PARTNERSHIP_FIRM' | 'PROPRIETORSHIP' {
@@ -1768,7 +1769,7 @@ export class CentreService {
 
     const sectionKey = input.sectionKey || '';
 
-    return prisma.$transaction(async (tx) => {
+    const updatedReview = await prisma.$transaction(async (tx) => {
       const existing = await tx.centreSubmoduleReview.findUnique({
         where: {
           centreId_submoduleKey_sectionKey: {
@@ -1841,6 +1842,25 @@ export class CentreService {
 
       return updatedReview;
     });
+
+    if (input.status === 'REWORK_REQUIRED' || input.status === 'VERIFIED') {
+      await NotificationService.notifyCentreUsers({
+        centreId: centreId!,
+        category: 'ONBOARDING',
+        title:
+          input.status === 'REWORK_REQUIRED'
+            ? `Clarification / Rework Requested (${input.submoduleKey})`
+            : `Section Verified (${input.submoduleKey})`,
+        message:
+          input.status === 'REWORK_REQUIRED'
+            ? `Rework requested on ${input.submoduleKey}: ${input.reworkReason}`
+            : `Your ${input.submoduleKey} section has been verified.`,
+        actionUrl: '/centre/profile',
+        entityId: centreId,
+      });
+    }
+
+    return updatedReview;
   }
 
   /**
@@ -2056,7 +2076,7 @@ export class CentreService {
     );
 
     // 5. Transition Status in Transaction
-    return prisma.$transaction(
+    const result = await prisma.$transaction(
       async (tx) => {
         const updatedCentre = await tx.centre.update({
           where: { id: fullCentre.id },
@@ -2137,6 +2157,17 @@ export class CentreService {
         timeout: 30000,
       }
     );
+
+    await NotificationService.notifyRole({
+      roles: [Role.PM, Role.OPERATIONS, Role.ADMIN],
+      category: 'ONBOARDING',
+      title: 'Centre Profile Submitted',
+      message: `${fullCentre.centreName} (${fullCentre.centreCode}) has submitted its onboarding application for review.`,
+      actionUrl: '/admin/centres',
+      entityId: fullCentre.id,
+    });
+
+    return result;
   }
 
   /**

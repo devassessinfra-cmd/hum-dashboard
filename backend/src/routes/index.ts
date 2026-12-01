@@ -2,6 +2,7 @@ import { Router, Request, Response } from 'express';
 import authRoutes from '../modules/auth/auth.routes.js';
 import adminRoutes from '../modules/admin/admin.routes.js';
 import centreRoutes from '../modules/centre/centre.routes.js';
+import notificationRoutes from '../modules/notifications/notification.routes.js';
 import { verifyDatabaseConnection } from '../config/database.js';
 import { sendSuccess } from '../utils/response.js';
 
@@ -41,5 +42,6 @@ router.get('/health', async (_req: Request, res: Response) => {
 router.use('/auth', authRoutes);
 router.use('/admin', adminRoutes);
 router.use('/centre', centreRoutes);
+router.use('/notifications', notificationRoutes);
 
 export default router;

@@ -1,298 +1,180 @@
-// ── Notification Service (Phase 7: Notification Engine & RBAC Dispatcher) ──────────
+import { apiClient } from './apiClient';
+import { ENDPOINTS } from './endpoints';
 
-const STORAGE_KEY = 'oem_notifications_v1';
-const RULES_STORAGE_KEY = 'oem_notification_rules_v1';
-
-// Notifications initialized empty per Data Integrity policy (zero fake notifications)
-const INITIAL_NOTIFICATIONS = [];
-
-
-export const NOTIFICATION_TRIGGER_RULES = [
-  {
-    id: 'RULE-01',
-    code: 'SCAN_DUPLICATE_MAC',
-    name: 'Duplicate MAC Address Detection',
-    module: 'Compliance',
-    priority: 'critical',
-    recipients: ['admin', 'pm', 'auditor', 'operations'],
-    immediateDelivery: true,
-    channels: ['In-App', 'High-Priority Alert Banner'],
-    desc: 'Triggers instantaneous alert to Technical Lead and PM when duplicate hardware MAC addresses are identified at any examination lab.',
-    condition: 'Count of identical MACs > 1 on same subnet'
-  },
-  {
-    id: 'RULE-02',
-    code: 'BOOKING_CONFLICT',
-    name: 'Booking Date & Venue Overlap',
-    module: 'Operations',
-    priority: 'critical',
-    recipients: ['admin', 'pm', 'operations'],
-    immediateDelivery: true,
-    channels: ['In-App', 'Banner'],
-    desc: 'Fired when a centre is invited or allocated to overlapping shifts across divergent client examinations.',
-    condition: 'Overlap of dates >= 1 with prior confirmed booking'
-  },
-  {
-    id: 'RULE-03',
-    code: 'LOCKED_ALLOCATION_CHANGE',
-    name: 'Post-Lock Candidate Allocation Modification',
-    module: 'Execution',
-    priority: 'high',
-    recipients: ['admin', 'pm', 'operations'],
-    immediateDelivery: true,
-    channels: ['In-App'],
-    desc: 'Alerts Project Manager when an operations executive attempts to alter candidate nodes after formal allocation lock.',
-    condition: 'Allocation status == LOCKED and Delta nodes != 0'
-  },
-  {
-    id: 'RULE-04',
-    code: 'FAILED_MOCK',
-    name: 'Simulated Mock Test Failure',
-    module: 'Compliance',
-    priority: 'high',
-    recipients: ['admin', 'pm', 'auditor'],
-    immediateDelivery: true,
-    channels: ['In-App'],
-    desc: 'Escalates failure findings with mandatory technician notes when rehearsal/mock test fails compliance benchmarks.',
-    condition: 'Mock test status == FAILED'
-  },
-  {
-    id: 'RULE-05',
-    code: 'ELIGIBILITY_RESTRICTION',
-    name: 'Centre Blacklist / Suspension Flag',
-    module: 'Core Operations',
-    priority: 'critical',
-    recipients: ['admin', 'pm'],
-    immediateDelivery: true,
-    channels: ['In-App', 'Restricted Feed'],
-    desc: 'Confidential alert dispatched solely to Admin & PM whenever a test venue is flagged for legal or integrity infringement.',
-    condition: 'Centre eligibility marked BLACKLISTED'
-  },
-  {
-    id: 'RULE-06',
-    code: 'READINESS_BLOCKER',
-    name: 'Exam-Day Infrastructure Readiness Blocker',
-    module: 'Execution',
-    priority: 'critical',
-    recipients: ['admin', 'pm', 'operations', 'auditor'],
-    immediateDelivery: true,
-    channels: ['In-App', 'Emergency Push'],
-    desc: 'Dispatches emergency alert if generator power cutover, CCTV feeds, or jammer checks fail 4 hours prior to exam roll-out.',
-    condition: 'Readiness checklist item marked NON_COMPLIANT'
-  },
-  {
-    id: 'RULE-07',
-    code: 'CRITICAL_INCIDENT',
-    name: 'Live Examination Incident Escalation',
-    module: 'Execution',
-    priority: 'critical',
-    recipients: ['admin', 'pm', 'auditor', 'operations'],
-    immediateDelivery: true,
-    channels: ['In-App', 'SMS'],
-    desc: 'Activates SLA countdown timer for Priority-1 operational disturbances during live candidate sessions.',
-    condition: 'Incident severity == CRITICAL'
-  },
-  {
-    id: 'RULE-08',
-    code: 'COMMERCIAL_RATE_DISCREPANCY',
-    name: 'Cost Sheet Rate Benchmark Deviation',
-    module: 'Finance',
-    priority: 'high',
-    recipients: ['admin', 'finance'],
-    immediateDelivery: false,
-    channels: ['In-App'],
-    desc: 'Alerts finance controllers if negotiated venue payout deviates beyond allowable client threshold.',
-    condition: 'Node rate > Client sanctioned benchmark'
-  }
+export const NOTIFICATION_CATEGORIES = [
+  { key: 'ALL', label: 'All' },
+  { key: 'ONBOARDING', label: 'Onboarding' },
+  { key: 'BOOKING', label: 'Bookings' },
+  { key: 'ALLOCATION', label: 'Allocations' },
+  { key: 'READINESS_EXAM_DAY', label: 'Readiness & Exam-Day' },
+  { key: 'INVOICE', label: 'Invoices' },
+  { key: 'SUPPORT', label: 'Support' },
+  { key: 'POLICY', label: 'Policies' },
 ];
 
-// In-memory subscribers for real-time reactive updates
+export const CATEGORY_META = {
+  ONBOARDING: { label: 'Onboarding', badgeClass: 'badge-primary' },
+  BOOKING: { label: 'Booking', badgeClass: 'badge-info' },
+  ALLOCATION: { label: 'Allocation', badgeClass: 'badge-success' },
+  READINESS: { label: 'Readiness', badgeClass: 'badge-warning' },
+  EXAM_DAY: { label: 'Exam-Day', badgeClass: 'badge-danger' },
+  INVOICE: { label: 'Invoice', badgeClass: 'badge-secondary' },
+  SUPPORT: { label: 'Support', badgeClass: 'badge-warning' },
+  POLICY: { label: 'Policy', badgeClass: 'badge-neutral' },
+};
+
+let cachedItems = [];
+let cachedUnreadCount = 0;
 const listeners = new Set();
 
 function emitChange() {
-  const all = getStoredNotifications();
-  listeners.forEach(fn => {
+  const snapshot = { items: cachedItems, unreadCount: cachedUnreadCount };
+  listeners.forEach((fn) => {
     try {
-      fn(all);
-    } catch (e) {
-      console.error('Notification listener error:', e);
+      fn(snapshot);
+    } catch {
+      // ignore subscriber errors
     }
   });
 }
 
-function getStoredNotifications() {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_NOTIFICATIONS));
-      return INITIAL_NOTIFICATIONS;
-    }
-    return JSON.parse(raw);
-  } catch (e) {
-    console.error('Failed to read notifications from localStorage', e);
-    return INITIAL_NOTIFICATIONS;
-  }
+export function subscribeNotifications(listener) {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
 }
 
-function saveNotifications(items) {
-  try {
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(items));
-    emitChange();
-  } catch (e) {
-    console.error('Failed to save notifications', e);
-  }
+export function getCachedNotifications() {
+  return cachedItems;
 }
 
-// ── RBAC Scope Filter ─────────────────────────────────────────────────────────
-// Rule:
-// Internal Notifications -> Admin, PM, Auditor, Ops Exec ONLY
-// Accounts/Finance & Centre User -> workflow-specific notifications only
-export function filterNotificationsByRole(notifications, userRole) {
-  if (!userRole) return [];
-  const role = userRole.toLowerCase();
-
-  return notifications.filter(n => {
-    if (!n.recipients || !Array.isArray(n.recipients)) return true;
-    return n.recipients.map(r => r.toLowerCase()).includes(role);
-  });
+export function getUnreadCount() {
+  return cachedUnreadCount;
 }
 
-// ── Public Service API ────────────────────────────────────────────────────────
-
-export function getAllNotifications(userRole) {
-  const all = getStoredNotifications();
-  if (!userRole) return all;
-  return filterNotificationsByRole(all, userRole);
-}
-
-export function getUnreadCount(userRole) {
-  const list = getAllNotifications(userRole);
-  return list.filter(n => !n.read).length;
-}
-
-export function markAsRead(id) {
-  const all = getStoredNotifications();
-  const updated = all.map(n => {
-    if (n.id === id) {
-      return { ...n, read: true, readAt: new Date().toISOString(), deliveryStatus: 'READ' };
-    }
-    return n;
-  });
-  saveNotifications(updated);
-}
-
-export function markAsUnread(id) {
-  const all = getStoredNotifications();
-  const updated = all.map(n => {
-    if (n.id === id) {
-      return { ...n, read: false, readAt: null, deliveryStatus: 'DELIVERED' };
-    }
-    return n;
-  });
-  saveNotifications(updated);
-}
-
-export function markAllAsRead(userRole) {
-  const all = getStoredNotifications();
-  const role = userRole ? userRole.toLowerCase() : null;
-
-  const updated = all.map(n => {
-    if (!role || (n.recipients && n.recipients.map(r => r.toLowerCase()).includes(role))) {
-      return { ...n, read: true, readAt: new Date().toISOString(), deliveryStatus: 'READ' };
-    }
-    return n;
-  });
-  saveNotifications(updated);
-}
-
-export function deleteNotification(id) {
-  const all = getStoredNotifications();
-  const updated = all.filter(n => n.id !== id);
-  saveNotifications(updated);
-}
-
-export function clearAllNotifications(userRole) {
-  const all = getStoredNotifications();
-  const role = userRole ? userRole.toLowerCase() : null;
-  if (!role) {
-    saveNotifications([]);
-    return;
-  }
-  const updated = all.filter(n => !n.recipients || !n.recipients.map(r => r.toLowerCase()).includes(role));
-  saveNotifications(updated);
-}
-
-// ── Duplicate Consolidation Engine ───────────────────────────────────────────
-// If same trigger event for same project + centre arrives within 60 mins, consolidate!
-export function dispatchNotification(payload) {
-  const all = getStoredNotifications();
-  const now = Date.now();
-  const ONE_HOUR = 60 * 60 * 1000;
-
-  const existingIdx = all.findIndex(n =>
-    n.triggerEvent === payload.triggerEvent &&
-    n.projectId === payload.projectId &&
-    n.centreId === payload.centreId &&
-    (now - new Date(n.timestamp).getTime()) < ONE_HOUR
-  );
-
-  if (existingIdx !== -1) {
-    // Consolidate duplicate into existing record
-    const existing = all[existingIdx];
-    const occurrences = (existing.occurrences || 1) + 1;
-    const consolidated = {
-      ...existing,
-      occurrences,
-      title: `${payload.title} (${occurrences}x detected)`,
-      desc: payload.desc,
-      timestamp: new Date().toISOString(),
-      read: false,
-      deliveryStatus: 'DELIVERED',
-      actionType: 'UPDATED'
-    };
-
-    all.splice(existingIdx, 1);
-    all.unshift(consolidated);
-    saveNotifications(all);
-    return consolidated;
-  }
-
-  // New notification
-  const newNotif = {
-    id: `NTF-${Date.now().toString().slice(-4)}`,
-    triggerEvent: payload.triggerEvent || 'MANUAL_TRIGGER',
-    projectId: payload.projectId || 'PRJ-001',
-    projectName: payload.projectName || 'General Examination',
-    centreId: payload.centreId || 'TC-GEN',
-    centreName: payload.centreName || 'Designated Centre',
-    module: payload.module || 'Operations',
-    recordRef: payload.recordRef || 'REC-AUTO',
-    actionType: payload.actionType || 'TRIGGERED',
-    actor: payload.actor || 'System Dispatcher',
-    timestamp: new Date().toISOString(),
-    priority: payload.priority || 'normal',
-    title: payload.title || 'System Notification',
-    desc: payload.desc || 'Notification details recorded.',
-    deepLink: payload.deepLink || '/admin',
-    recipients: payload.recipients || ['admin', 'pm', 'auditor', 'operations'],
-    read: false,
-    readAt: null,
-    deliveryStatus: 'DELIVERED',
-    deliveryChannel: payload.deliveryChannel || 'In-App',
-    occurrences: 1
-  };
-
-  all.unshift(newNotif);
-  saveNotifications(all);
-  return newNotif;
-}
-
-export function subscribeNotifications(callback) {
-  listeners.add(callback);
-  return () => listeners.delete(callback);
-}
-
-export function resetToSeedNotifications() {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(INITIAL_NOTIFICATIONS));
+export function clearNotificationCache() {
+  cachedItems = [];
+  cachedUnreadCount = 0;
   emitChange();
+}
+
+export async function fetchNotifications({ category, unreadOnly, limit = 50 } = {}) {
+  try {
+    const params = new URLSearchParams();
+    if (category && category !== 'ALL') params.set('category', category);
+    if (unreadOnly) params.set('unreadOnly', 'true');
+    if (limit) params.set('limit', String(limit));
+
+    const qs = params.toString();
+    const url = qs ? `${ENDPOINTS.NOTIFICATIONS.LIST}?${qs}` : ENDPOINTS.NOTIFICATIONS.LIST;
+    const res = await apiClient.get(url);
+    if (res && res.success && res.data) {
+      cachedItems = Array.isArray(res.data.items) ? res.data.items : [];
+      cachedUnreadCount = Number(res.data.unreadCount || 0);
+      emitChange();
+      return { items: cachedItems, unreadCount: cachedUnreadCount };
+    }
+  } catch (err) {
+    console.warn('[notificationService.fetchNotifications] Error:', err?.message || err);
+  }
+  return { items: cachedItems, unreadCount: cachedUnreadCount };
+}
+
+export async function markAsRead(id) {
+  if (!id) return null;
+  // Optimistic update
+  const target = cachedItems.find((n) => n.id === id);
+  if (target && !target.isRead) {
+    cachedItems = cachedItems.map((n) => (n.id === id ? { ...n, isRead: true } : n));
+    cachedUnreadCount = Math.max(0, cachedUnreadCount - 1);
+    emitChange();
+  }
+
+  try {
+    const res = await apiClient.patch(ENDPOINTS.NOTIFICATIONS.MARK_READ(id), {});
+    if (res && res.success && res.data) {
+      cachedUnreadCount = Number(res.data.unreadCount ?? cachedUnreadCount);
+      emitChange();
+    }
+    return res?.data || null;
+  } catch (err) {
+    console.warn('[notificationService.markAsRead] Error:', err?.message || err);
+    return null;
+  }
+}
+
+export async function markAllAsRead(category) {
+  // Optimistic update
+  cachedItems = cachedItems.map((n) => {
+    if (!category || category === 'ALL') return { ...n, isRead: true };
+    if (category === 'READINESS_EXAM_DAY') {
+      return n.category === 'READINESS' || n.category === 'EXAM_DAY'
+        ? { ...n, isRead: true }
+        : n;
+    }
+    return n.category === category ? { ...n, isRead: true } : n;
+  });
+  if (!category || category === 'ALL') {
+    cachedUnreadCount = 0;
+  }
+  emitChange();
+
+  try {
+    const body = category && category !== 'ALL' ? { category } : {};
+    const res = await apiClient.patch(ENDPOINTS.NOTIFICATIONS.READ_ALL, body);
+    if (res && res.success && res.data) {
+      cachedUnreadCount = Number(res.data.unreadCount ?? 0);
+      emitChange();
+    }
+    return res?.data || null;
+  } catch (err) {
+    console.warn('[notificationService.markAllAsRead] Error:', err?.message || err);
+    return null;
+  }
+}
+
+export async function deleteNotification(id) {
+  if (!id) return null;
+  const target = cachedItems.find((n) => n.id === id);
+  cachedItems = cachedItems.filter((n) => n.id !== id);
+  if (target && !target.isRead) {
+    cachedUnreadCount = Math.max(0, cachedUnreadCount - 1);
+  }
+  emitChange();
+
+  try {
+    const res = await apiClient.delete(ENDPOINTS.NOTIFICATIONS.DELETE(id));
+    if (res && res.success && res.data) {
+      cachedUnreadCount = Number(res.data.unreadCount ?? cachedUnreadCount);
+      emitChange();
+    }
+    return res?.data || null;
+  } catch (err) {
+    console.warn('[notificationService.deleteNotification] Error:', err?.message || err);
+    return null;
+  }
+}
+
+export async function dispatchNotificationEvent(payload) {
+  try {
+    const res = await apiClient.post(ENDPOINTS.NOTIFICATIONS.EVENTS, payload);
+    return res?.data || null;
+  } catch (err) {
+    console.warn('[notificationService.dispatchNotificationEvent] Error:', err?.message || err);
+    return null;
+  }
+}
+
+export function formatRelativeTime(isoDate) {
+  if (!isoDate) return '';
+  const ts = new Date(isoDate).getTime();
+  if (!Number.isFinite(ts)) return '';
+  const diffSec = Math.max(0, Math.floor((Date.now() - ts) / 1000));
+  if (diffSec < 60) return 'Just now';
+  const diffMin = Math.floor(diffSec / 60);
+  if (diffMin < 60) return `${diffMin}m ago`;
+  const diffHr = Math.floor(diffMin / 60);
+  if (diffHr < 24) return `${diffHr}h ago`;
+  const diffDays = Math.floor(diffHr / 24);
+  if (diffDays < 7) return `${diffDays}d ago`;
+  return new Date(ts).toLocaleDateString('en-IN', { day: '2-digit', month: 'short' });
 }

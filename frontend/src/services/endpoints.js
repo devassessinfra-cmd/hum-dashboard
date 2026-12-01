@@ -55,6 +55,9 @@ export const ENDPOINTS = {
   NOTIFICATIONS: {
     LIST: '/notifications',
     MARK_READ: (id) => `/notifications/${id}/read`,
+    READ_ALL: '/notifications/read-all',
+    DELETE: (id) => `/notifications/${id}`,
+    EVENTS: '/notifications/events',
   },
   REPORTS: {
     MIS: '/reports/mis',

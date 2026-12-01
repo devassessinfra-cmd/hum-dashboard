@@ -54,6 +54,7 @@ model User {
   passwordResetTokens      PasswordResetToken[]
   submoduleReviewsReviewed CentreSubmoduleReview[] @relation("SubmoduleReviewer")
   submoduleReviewsApproved CentreSubmoduleReview[] @relation("SubmodulePmApprover")
+  notifications            Notification[]
 
   @@index([role, status])
   @@index([managerId])
@@ -867,4 +868,21 @@ model AllowedEmailDomain {
   updatedAt DateTime @updatedAt
 
   @@map("oecm_allowed_email_domains")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  String   // ONBOARDING, BOOKING, ALLOCATION, READINESS, EXAM_DAY, INVOICE, SUPPORT, POLICY
+  title     String
+  message   String   @db.Text
+  actionUrl String?
+  entityId  String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
+  @@index([userId, category, createdAt])
+  @@map("oecm_notifications")
 }

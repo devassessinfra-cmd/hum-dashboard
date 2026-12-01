@@ -3,10 +3,14 @@ import { useLocation, useNavigate } from 'react-router-dom';
 import { Bell, Search, Menu, ChevronDown, Settings, User, LogOut, HelpCircle, Calendar, ArrowUpRight } from 'lucide-react';
 import { useAuth, ROLE_LABELS, ROLE_COLORS, ROLES } from '../../context/AuthContext';
 import {
-  getAllNotifications,
+  fetchNotifications,
+  getCachedNotifications,
   getUnreadCount,
   markAsRead,
-  subscribeNotifications
+  markAllAsRead,
+  subscribeNotifications,
+  CATEGORY_META,
+  formatRelativeTime,
 } from '../../services/notificationService';
 import ExamCalendarModal from '../common/ExamCalendarModal';
 
@@ -33,41 +37,43 @@ const ROUTE_LABELS = {
   '/finance':            ['Finance Overview'],
   '/finance/invoices':   ['Invoice Management'],
   '/centre':             ['Centre Dashboard'],
+  '/centre/profile':     ['My Centre Profile'],
   '/centre/documents':   ['Document Checklist'],
+  '/centre/notifications':['Notifications & Alert Center'],
 };
 
 function NotificationPanel({ onClose, user }) {
   const navigate = useNavigate();
-  const [items, setItems] = useState(() => getAllNotifications(user?.role));
+  const [items, setItems] = useState(() => getCachedNotifications());
+  const [unreadCount, setUnreadCount] = useState(() => getUnreadCount());
 
   useEffect(() => {
-    return subscribeNotifications(() => {
-      setItems(getAllNotifications(user?.role));
+    const unsubscribe = subscribeNotifications((snap) => {
+      setItems(snap.items);
+      setUnreadCount(snap.unreadCount);
     });
-  }, [user?.role]);
-
-  const unread = items.filter(n => !n.read).length;
-
-  const typeColor = (priority) => {
-    if (priority === 'critical') return '#dc2626';
-    if (priority === 'high')     return '#d97706';
-    return '#0ea5e9';
-  };
+    fetchNotifications({ limit: 20 });
+    return unsubscribe;
+  }, [user?.id]);
 
   const getNotifRoute = () => {
     const role = user?.role || ROLES.ADMIN;
+    if (role === ROLES.CENTRE) return '/centre/notifications';
     if (role === ROLES.PM) return '/pm/notifications';
     if (role === ROLES.AUDITOR) return '/auditor/notifications';
     if (role === ROLES.OPERATIONS) return '/ops/notifications';
     return '/admin/notifications';
   };
 
-  const handleItemClick = (notif) => {
-    markAsRead(notif.id);
+  const handleItemClick = async (notif) => {
+    await markAsRead(notif.id);
     onClose();
-    if (notif.deepLink) {
-      navigate(notif.deepLink);
-    }
+    navigate(notif.actionUrl || getNotifRoute());
+  };
+
+  const handleMarkAll = async (e) => {
+    e.stopPropagation();
+    await markAllAsRead();
   };
 
   const handleViewAll = () => {
@@ -78,47 +84,70 @@ function NotificationPanel({ onClose, user }) {
   return (
     <div className="notif-panel" role="dialog" aria-label="Notifications">
       <div className="notif-header">
-        <h4>Notifications</h4>
         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-          {unread > 0 && (
-            <span className="badge badge-danger">{unread} new</span>
+          <h4>Notifications</h4>
+          {unreadCount > 0 && (
+            <span className="badge badge-danger">{unreadCount} new</span>
+          )}
+        </div>
+        <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+          {unreadCount > 0 && (
+            <button
+              type="button"
+              className="btn btn-ghost btn-sm"
+              style={{ fontSize: '0.72rem', padding: '2px 6px' }}
+              onClick={handleMarkAll}
+            >
+              Mark all as read
+            </button>
           )}
           <button className="btn btn-ghost btn-sm" onClick={onClose} aria-label="Close">✕</button>
         </div>
       </div>
       <div style={{ maxHeight: 380, overflowY: 'auto' }}>
         {items.length === 0 ? (
-          <div style={{ padding: '24px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
-            No notifications available
+          <div style={{ padding: '28px 16px', textAlign: 'center', color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
+            No notifications yet
           </div>
         ) : (
-          items.slice(0, 6).map(n => (
-            <div
-              key={n.id}
-              className={`notif-item ${!n.read ? 'unread' : ''}`}
-              style={{ cursor: 'pointer' }}
-              onClick={() => handleItemClick(n)}
-            >
-              <div className="notif-item__dot" style={{ background: typeColor(n.priority) }} />
-              <div className="notif-item__body">
-                <div className="notif-item__title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span>{n.title}</span>
-                  <ArrowUpRight size={12} style={{ color: 'var(--text-muted)', opacity: 0.7 }} />
-                </div>
-                <div className="notif-item__desc">{n.desc}</div>
-                <div className="notif-item__time">
-                  <span className="badge badge-neutral" style={{ fontSize: '0.625rem' }}>{n.module}</span>
-                  {' · '}
-                  <span>{n.projectName}</span>
+          items.slice(0, 8).map((n) => {
+            const catMeta = CATEGORY_META[n.category] || { label: n.category || 'General', badgeClass: 'badge-neutral' };
+            return (
+              <div
+                key={n.id}
+                className={`notif-item ${!n.isRead ? 'unread' : ''}`}
+                style={{ cursor: 'pointer' }}
+                onClick={() => handleItemClick(n)}
+              >
+                <div
+                  className="notif-item__dot"
+                  style={{
+                    background: !n.isRead ? '#2563eb' : 'transparent',
+                    border: !n.isRead ? 'none' : '1px solid var(--border-subtle)',
+                  }}
+                />
+                <div className="notif-item__body">
+                  <div className="notif-item__title" style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 6 }}>
+                    <span style={{ fontWeight: !n.isRead ? 600 : 500 }}>{n.title}</span>
+                    <ArrowUpRight size={12} style={{ color: 'var(--text-muted)', opacity: 0.7, flexShrink: 0 }} />
+                  </div>
+                  <div className="notif-item__desc">{n.message}</div>
+                  <div className="notif-item__time" style={{ display: 'flex', alignItems: 'center', gap: 6, marginTop: 4 }}>
+                    <span className={`badge ${catMeta.badgeClass}`} style={{ fontSize: '0.625rem' }}>
+                      {catMeta.label}
+                    </span>
+                    <span>·</span>
+                    <span>{formatRelativeTime(n.createdAt)}</span>
+                  </div>
                 </div>
               </div>
-            </div>
-          ))
+            );
+          })
         )}
       </div>
       <div className="card-footer" style={{ textAlign: 'center' }}>
         <button className="btn btn-ghost btn-sm" style={{ width: '100%' }} onClick={handleViewAll}>
-          View all notifications →
+          View All Notifications →
         </button>
       </div>
     </div>
@@ -138,7 +167,7 @@ export default function Header({ onMobileMenuToggle }) {
   const calendarRef = useRef(null);
   const profileRef  = useRef(null);
 
-  // Close panels on outside click
+  // Close panels on outside click or Escape key
   useEffect(() => {
     const handleClick = (e) => {
       if (notifRef.current    && !notifRef.current.contains(e.target))    setNotifOpen(false);
@@ -149,18 +178,38 @@ export default function Header({ onMobileMenuToggle }) {
       }
       if (profileRef.current  && !profileRef.current.contains(e.target))  setProfileOpen(false);
     };
+    const handleKeyDown = (e) => {
+      if (e.key === 'Escape') {
+        setNotifOpen(false);
+        setProfileOpen(false);
+      }
+    };
     document.addEventListener('mousedown', handleClick);
-    return () => document.removeEventListener('mousedown', handleClick);
+    document.addEventListener('keydown', handleKeyDown);
+    return () => {
+      document.removeEventListener('mousedown', handleClick);
+      document.removeEventListener('keydown', handleKeyDown);
+    };
   }, []);
 
-  const [unreadCount, setUnreadCount] = useState(() => getUnreadCount(user?.role));
+  const [unreadCount, setUnreadCount] = useState(() => getUnreadCount());
 
   useEffect(() => {
-    setUnreadCount(getUnreadCount(user?.role));
-    return subscribeNotifications(() => {
-      setUnreadCount(getUnreadCount(user?.role));
+    const unsubscribe = subscribeNotifications((snap) => {
+      setUnreadCount(snap.unreadCount);
     });
-  }, [user?.role]);
+    if (user?.id) {
+      fetchNotifications({ limit: 20 });
+    }
+    const handleFocus = () => {
+      if (user?.id) fetchNotifications({ limit: 20 });
+    };
+    window.addEventListener('focus', handleFocus);
+    return () => {
+      unsubscribe();
+      window.removeEventListener('focus', handleFocus);
+    };
+  }, [user?.id, location.pathname]);
 
   // Breadcrumb
   const crumbs = ROUTE_LABELS[location.pathname] || [location.pathname.split('/').filter(Boolean).join(' / ')];
