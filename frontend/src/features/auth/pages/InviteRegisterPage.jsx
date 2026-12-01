@@ -2,7 +2,7 @@ import React, { useState, useEffect } from 'react';
 import { useSearchParams, useNavigate, Link } from 'react-router-dom';
 import {
   Building2, Lock, Eye, EyeOff, CheckCircle2, AlertCircle, ArrowRight,
-  ShieldCheck, Loader2, Phone, Mail, CheckSquare, RefreshCw, KeyRound, Check, X
+  ShieldCheck, Loader2, Phone, Mail, CheckSquare, RefreshCw, KeyRound, Check, X, Send
 } from 'lucide-react';
 import { apiClient } from '@/services/apiClient';
 import { ENDPOINTS } from '@/services/endpoints';
@@ -196,7 +196,7 @@ export default function InviteRegisterPage() {
       errors.centreName = 'Centre Name (As per Document) must be at least 2 characters.';
     }
     if (!cleanMobile || cleanMobile.length !== 10) {
-      errors.mobileNumber = 'Valid 10-digit WhatsApp Mobile Number is required.';
+      errors.mobileNumber = 'Valid 10-digit mobile number is required.';
     }
     if (!cleanEmail || !/\S+@\S+\.\S+/.test(cleanEmail)) {
       errors.email = 'Valid official Centre Email ID is required.';
@@ -241,7 +241,11 @@ export default function InviteRegisterPage() {
         if (res.data?.requiresOtp) {
           setStep(2);
           setCountdown(60);
-          setSuccessMessage('Registration initiated! Please enter the 6-digit OTP sent to your WhatsApp mobile.');
+          setSuccessMessage(
+            res.data?.message ||
+              res.message ||
+              `Registration initiated! Please enter the 6-digit verification code sent to your registered email (${cleanEmail}).`
+          );
         } else {
           setStep(3);
         }
@@ -265,8 +269,9 @@ export default function InviteRegisterPage() {
     e.preventDefault();
     setFormError('');
 
-    if (!mobileOtp.trim() || mobileOtp.length !== 6) {
-      setFormError('Please enter the valid 6-digit WhatsApp Mobile OTP.');
+    const codeToVerify = (emailOtp || mobileOtp).trim();
+    if (!codeToVerify || codeToVerify.length !== 6) {
+      setFormError('Please enter the valid 6-digit Email Verification OTP.');
       return;
     }
 
@@ -274,8 +279,8 @@ export default function InviteRegisterPage() {
     try {
       const res = await apiClient.post(ENDPOINTS.AUTH.VERIFY_INVITE_OTP, {
         token,
-        otpType: 'MOBILE',
-        otpCode: mobileOtp.trim(),
+        otpType: 'EMAIL',
+        otpCode: codeToVerify,
       });
 
       if (res && res.success) {
@@ -300,11 +305,15 @@ export default function InviteRegisterPage() {
     try {
       const res = await apiClient.post(ENDPOINTS.AUTH.RESEND_INVITE_OTP, {
         token,
-        otpType: 'MOBILE',
+        otpType: 'EMAIL',
       });
       if (res && res.success) {
         setCountdown(60);
-        setSuccessMessage('New OTP sent to your WhatsApp number.');
+        setSuccessMessage(
+          res.data?.message ||
+            res.message ||
+            `A fresh 6-digit verification code has been dispatched to ${email || 'your registered email'}.`
+        );
       } else {
         setFormError(res?.message || 'Failed to resend OTP.');
       }
@@ -330,15 +339,45 @@ export default function InviteRegisterPage() {
 
   // ── Render Token Invalid / Expired State ──
   if (!tokenValid) {
+    const isAlreadyUsed =
+      tokenError &&
+      (tokenError.toLowerCase().includes('already been used') ||
+        tokenError.toLowerCase().includes('revoked') ||
+        tokenError.toLowerCase().includes('already used'));
+
+    const isExpired =
+      tokenError &&
+      (tokenError.toLowerCase().includes('expired') ||
+        tokenError.toLowerCase().includes('72-hour'));
+
+    let title = 'Sign-Up Link Expired or Invalid (FRD Sec. 4.1)';
+    if (isAlreadyUsed) {
+      title = 'Invitation Link Already Used or Revoked';
+    } else if (isExpired) {
+      title = 'Sign-Up Link Expired (72-Hour Window Elapsed)';
+    }
+
     return (
       <div className="card" style={{ maxWidth: 540, margin: '60px auto', padding: 32, textAlign: 'center' }}>
         <AlertCircle size={48} color="var(--color-danger, #dc2626)" style={{ margin: '0 auto 16px' }} />
         <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: '0 0 10px', color: 'var(--text-primary)' }}>
-          Sign-Up Link Expired or Invalid (FRD Sec. 4.1)
+          {title}
         </h2>
         <p style={{ fontSize: '0.875rem', color: 'var(--text-secondary)', lineHeight: 1.6, margin: '0 0 20px' }}>
           {tokenError}
         </p>
+
+        {isAlreadyUsed && (
+          <div style={{ marginBottom: 20 }}>
+            <Link
+              to={ROUTES.LOGIN}
+              className="btn btn-primary"
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '9px 20px' }}
+            >
+              Go to Login <ArrowRight size={15} />
+            </Link>
+          </div>
+        )}
 
         {/* Request New Sign-Up Link Section */}
         <div
@@ -400,9 +439,11 @@ export default function InviteRegisterPage() {
           )}
         </div>
 
-        <Link to={ROUTES.LOGIN} className="btn btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          Return to Login
-        </Link>
+        {!isAlreadyUsed && (
+          <Link to={ROUTES.LOGIN} className="btn btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            Return to Login
+          </Link>
+        )}
       </div>
     );
   }
@@ -450,12 +491,12 @@ export default function InviteRegisterPage() {
             {step === 1 ? <Building2 size={26} /> : <KeyRound size={26} />}
           </div>
           <h2 style={{ fontSize: '1.25rem', fontWeight: 700, margin: '0 0 6px', color: 'var(--text-primary)' }}>
-            {step === 1 ? 'Centre User Registration' : 'Verify Mobile OTP'}
+            {step === 1 ? 'Centre User Registration' : 'Verify Email OTP'}
           </h2>
           <p style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)', margin: 0 }}>
             {step === 1
               ? 'Enter your legal centre credentials to activate your venue portal.'
-              : `Enter the 6-digit verification code sent via WhatsApp to ${mobileNumber}.`}
+              : `Enter the 6-digit verification code sent to your registered email (${email || 'your email'}).`}
           </p>
         </div>
 
@@ -540,7 +581,7 @@ export default function InviteRegisterPage() {
                 <Phone size={15} color="var(--text-muted)" style={{ position: 'absolute', right: 12, top: 12 }} />
               </div>
               <span style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 4, display: 'block' }}>
-                Valid Indian mobile format + WhatsApp OTP verification.
+                Valid 10-digit Indian mobile contact number.
               </span>
               {fieldErrors.mobileNumber && (
                 <span style={{ color: 'var(--color-danger, #dc2626)', fontSize: '0.75rem', marginTop: 4, display: 'block' }}>
@@ -758,25 +799,32 @@ export default function InviteRegisterPage() {
           </form>
         )}
 
-        {/* ── STEP 2: Mobile OTP Verification ── */}
+        {/* ── STEP 2: Email OTP Verification ── */}
         {step === 2 && (
           <form onSubmit={handleVerifyOtp} style={{ display: 'flex', flexDirection: 'column', gap: 18 }}>
             <div className="form-group">
-              <label className="form-label" htmlFor="mobileOtp">
-                Enter 6-Digit WhatsApp OTP
+              <label className="form-label" htmlFor="otpCode">
+                Enter 6-Digit Email Verification OTP
               </label>
               <input
-                id="mobileOtp"
+                id="otpCode"
                 type="text"
                 maxLength={6}
                 className="form-control"
-                value={mobileOtp}
-                onChange={(e) => setMobileOtp(e.target.value.replace(/\D/g, ''))}
+                value={emailOtp || mobileOtp}
+                onChange={(e) => {
+                  const val = e.target.value.replace(/\D/g, '');
+                  setEmailOtp(val);
+                  setMobileOtp(val);
+                }}
                 placeholder="6-digit OTP"
                 style={{ textAlign: 'center', letterSpacing: 8, fontSize: '1.25rem', fontWeight: 700 }}
                 autoFocus
                 required
               />
+              <span style={{ fontSize: '0.75rem', color: '#64748b', marginTop: 6, display: 'block', textAlign: 'center' }}>
+                Please check your inbox (and spam folder) at <strong>{email}</strong>.
+              </span>
             </div>
 
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', fontSize: '0.8125rem' }}>
@@ -791,7 +839,7 @@ export default function InviteRegisterPage() {
                   disabled={resendingOtp}
                   style={{ textDecoration: 'none', fontWeight: 600 }}
                 >
-                  {resendingOtp ? 'Resending...' : 'Resend WhatsApp OTP'}
+                  {resendingOtp ? 'Resending...' : 'Resend Email OTP'}
                 </button>
               )}
             </div>

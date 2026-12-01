@@ -3,6 +3,41 @@ import { Prisma, Role } from '@prisma/client';
 import { StorageService } from '../../services/storage.service.js';
 import { ReviewSubmoduleInput, UploadMediaAssetInput } from './centre.schemas.js';
 
+export function normalizeCentreType(type?: string | null): 'TRUST_SOCIETY' | 'PARTNERSHIP_FIRM' | 'PROPRIETORSHIP' {
+  if (!type) return 'TRUST_SOCIETY';
+  const upper = String(type).toUpperCase().trim();
+  if (upper === 'PARTNERSHIP_FIRM' || upper === 'PARTNERSHIP' || upper === 'PARTNERSHIP FIRM') {
+    return 'PARTNERSHIP_FIRM';
+  }
+  if (upper === 'PROPRIETORSHIP' || upper === 'INDIVIDUAL' || upper === 'SOLE_PROPRIETORSHIP' || upper === 'PROPRIETOR') {
+    return 'PROPRIETORSHIP';
+  }
+  return 'TRUST_SOCIETY';
+}
+
+function toNullableBool(val: unknown): boolean | null {
+  if (val === true || val === 'true') return true;
+  if (val === false || val === 'false') return false;
+  return null;
+}
+
+function toNullableBoolUpdate(val: unknown): boolean | null | undefined {
+  if (val === undefined) return undefined;
+  return toNullableBool(val);
+}
+
+function toNullableInt(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? Math.trunc(num) : null;
+}
+
+function toNullableFloat(val: unknown): number | null {
+  if (val === null || val === undefined || val === '') return null;
+  const num = Number(val);
+  return Number.isFinite(num) ? num : null;
+}
+
 export class CentreService {
   /**
    * Helper: Resolves the Centre for a given User using both Centre.userId, User.centreId,
@@ -258,6 +293,8 @@ export class CentreService {
 
     return {
       ...centre,
+      centreType: normalizeCentreType(centre.organizationType),
+      centre_type: normalizeCentreType(centre.organizationType),
       centreOfficialEmail: centre.centreOfficialEmail || centre.officialEmail,
       officialEmail: centre.officialEmail || centre.centreOfficialEmail,
       centreOfficialMobile: centre.officialMobile,
@@ -342,7 +379,12 @@ export class CentreService {
               outsideFoodPossible: Boolean(data.outsideFoodPossible),
               outsideFoodDetails: data.outsideFoodDetails || null,
               remarks: data.remarks || null,
-              organizationType: data.organizationType || 'Trust',
+              organizationType: (
+                data.centreType === 'PARTNERSHIP_FIRM' || data.centre_type === 'PARTNERSHIP_FIRM' ? 'Partnership' :
+                data.centreType === 'PROPRIETORSHIP' || data.centre_type === 'PROPRIETORSHIP' ? 'Proprietorship' :
+                data.centreType === 'TRUST_SOCIETY' || data.centre_type === 'TRUST_SOCIETY' ? 'Trust/Society' :
+                data.organizationType || 'Trust'
+              ),
               centreStatus: centre?.centreStatus === 'Registered' ? 'Registered' : 'Draft',
             };
 
@@ -408,7 +450,12 @@ export class CentreService {
               outsideFoodPossible: data.outsideFoodPossible !== undefined ? Boolean(data.outsideFoodPossible) : centre.outsideFoodPossible,
               outsideFoodDetails: data.outsideFoodDetails ?? centre.outsideFoodDetails,
               remarks: data.remarks ?? centre.remarks,
-              organizationType: data.organizationType ?? centre.organizationType,
+              organizationType: (
+                data.centreType === 'PARTNERSHIP_FIRM' || data.centre_type === 'PARTNERSHIP_FIRM' ? 'Partnership' :
+                data.centreType === 'PROPRIETORSHIP' || data.centre_type === 'PROPRIETORSHIP' ? 'Proprietorship' :
+                data.centreType === 'TRUST_SOCIETY' || data.centre_type === 'TRUST_SOCIETY' ? 'Trust/Society' :
+                data.organizationType ?? centre.organizationType
+              ),
             },
           });
         }
@@ -529,20 +576,20 @@ export class CentreService {
               jammerAvailable: Boolean(inf.jammerAvailable),
               phFriendly: Boolean(inf.phFriendly),
               phCandidateCount: inf.phCandidateCount ? Number(inf.phCandidateCount) : null,
-              elevatorAvailable: Boolean(inf.elevatorAvailable),
-              wheelchairAvailable: Boolean(inf.wheelchairAvailable),
-              noOfFloors: inf.noOfFloors ? Number(inf.noOfFloors) : 1,
+              elevatorAvailable: toNullableBool(inf.elevatorAvailable),
+              wheelchairAvailable: toNullableBool(inf.wheelchairAvailable),
+              noOfFloors: toNullableInt(inf.noOfFloors),
               buildingType: inf.buildingType || null,
               specifiedBuildingType: inf.specifiedBuildingType || null,
-              noOfLifts: inf.noOfLifts ? Number(inf.noOfLifts) : 0,
-              noOfEntryGates: inf.noOfEntryGates ? Number(inf.noOfEntryGates) : 1,
-              noOfExitGates: inf.noOfExitGates ? Number(inf.noOfExitGates) : 1,
+              noOfLifts: toNullableInt(inf.noOfLifts),
+              noOfEntryGates: toNullableInt(inf.noOfEntryGates),
+              noOfExitGates: toNullableInt(inf.noOfExitGates),
               buildingNameWing: inf.buildingNameWing || null,
               floorBuildingDetails: inf.floorBuildingDetails || null,
-              washroomsEachFloor: inf.washroomsEachFloor ? Number(inf.washroomsEachFloor) : 1,
-              maleWashroomsEachFloor: inf.maleWashroomsEachFloor ? Number(inf.maleWashroomsEachFloor) : 1,
-              femaleWashroomsEachFloor: inf.femaleWashroomsEachFloor ? Number(inf.femaleWashroomsEachFloor) : 1,
-              noOfCctvCameras: inf.noOfCctvCameras ? Number(inf.noOfCctvCameras) : 0,
+              washroomsEachFloor: toNullableInt(inf.washroomsEachFloor),
+              maleWashroomsEachFloor: toNullableInt(inf.maleWashroomsEachFloor),
+              femaleWashroomsEachFloor: toNullableInt(inf.femaleWashroomsEachFloor),
+              noOfCctvCameras: toNullableInt(inf.noOfCctvCameras),
               cctvAreas: inf.cctvAreas || null,
               drinkingWaterArea: inf.drinkingWaterArea || null,
               parkingAvailable: Boolean(inf.parkingAvailable),
@@ -556,14 +603,16 @@ export class CentreService {
               acAvailable: Boolean(inf.acAvailable),
               lockerFacility: Boolean(inf.lockerFacility),
               separateEntryExit: Boolean(inf.separateEntryExit),
-              suitablePwd: Boolean(inf.suitablePwd),
-              rampFacility: Boolean(inf.rampFacility),
-              railingSupport: Boolean(inf.railingSupport),
+              suitablePwd: toNullableBool(inf.suitablePwd),
+              rampFacility: toNullableBool(inf.rampFacility),
+              railingSupport: toNullableBool(inf.railingSupport),
               cctvLobby: Boolean(inf.cctvLobby),
-              serverRoomAvailable: Boolean(inf.serverRoomAvailable),
-              acInServerRoom: Boolean(inf.acInServerRoom),
-              serverRoomUpsNetwork: Boolean(inf.serverRoomUpsNetwork),
-              dedicatedServerRoom: Boolean(inf.dedicatedServerRoom),
+              serverRoomAvailable: toNullableBool(inf.serverRoomAvailable),
+              acInServerRoom: toNullableBool(inf.acInServerRoom),
+              serverRoomUpsNetwork: toNullableBool(inf.serverRoomUpsNetwork),
+              dedicatedServerRoom: toNullableBool(inf.dedicatedServerRoom),
+              serverRoomCctvAvailable: toNullableBool(inf.serverRoomCctvAvailable),
+              serverRoomCctvCount: toNullableInt(inf.serverRoomCctvCount),
               // Extended Power & Generators
               electricityProvider: inf.electricityProvider || null,
               connectionType: inf.connectionType || null,
@@ -604,20 +653,22 @@ export class CentreService {
               networkDiagramAvailable: Boolean(inf.networkDiagramAvailable),
               lanType: inf.lanType || null,
               // Safety & Medical
-              noOfFireExtinguishers: inf.noOfFireExtinguishers ? Number(inf.noOfFireExtinguishers) : 0,
+              noOfFireExtinguishers: toNullableInt(inf.noOfFireExtinguishers),
               fireSafetyClearanceDate: inf.fireSafetyClearanceDate ? new Date(inf.fireSafetyClearanceDate) : null,
               fireExtinguisherRefillDate: inf.fireExtinguisherRefillDate ? new Date(inf.fireExtinguisherRefillDate) : null,
-              firstAidKit: Boolean(inf.firstAidKit),
-              fireExtinguisherEachFloor: Boolean(inf.fireExtinguisherEachFloor),
-              fireEmergencyAccessible: Boolean(inf.fireEmergencyAccessible),
-              assemblyArea: Boolean(inf.assemblyArea),
-              safetySignage: Boolean(inf.safetySignage),
-              safeArea: Boolean(inf.safeArea),
-              safeLateHours: Boolean(inf.safeLateHours),
-              adequateHygiene: Boolean(inf.adequateHygiene),
-              insuranceCoverage: Boolean(inf.insuranceCoverage),
-              medicalFacilityNearby: Boolean(inf.medicalFacilityNearby),
-              nearestHospitalDistanceKm: inf.nearestHospitalDistanceKm !== undefined ? Number(inf.nearestHospitalDistanceKm) : null,
+              firstAidKit: toNullableBool(inf.firstAidKit),
+              fireExtinguisherEachFloor: toNullableBool(inf.fireExtinguisherEachFloor),
+              fireEmergencyAccessible: toNullableBool(inf.fireEmergencyAccessible),
+              emergencyExitSignage: toNullableBool(inf.emergencyExitSignage),
+              assemblyArea: toNullableBool(inf.assemblyArea),
+              safetySignage: toNullableBool(inf.safetySignage),
+              safeArea: toNullableBool(inf.safeArea),
+              safeLateHours: toNullableBool(inf.safeLateHours),
+              adequateHygiene: toNullableBool(inf.adequateHygiene),
+              insuranceCoverage: toNullableBool(inf.insuranceCoverage),
+              medicalFacilityNearby: toNullableBool(inf.medicalFacilityNearby),
+              nearestHospitalDistanceKm: toNullableFloat(inf.nearestHospitalDistanceKm),
+              nearestMedicalFacilityName: inf.nearestMedicalFacilityName || null,
               doctorOnCall: Boolean(inf.doctorOnCall),
               ambulanceContactNumber: inf.ambulanceContactNumber || null,
             },
@@ -632,20 +683,20 @@ export class CentreService {
               jammerAvailable: Boolean(inf.jammerAvailable),
               phFriendly: Boolean(inf.phFriendly),
               phCandidateCount: inf.phCandidateCount ? Number(inf.phCandidateCount) : undefined,
-              elevatorAvailable: Boolean(inf.elevatorAvailable),
-              wheelchairAvailable: Boolean(inf.wheelchairAvailable),
-              noOfFloors: inf.noOfFloors ? Number(inf.noOfFloors) : undefined,
+              elevatorAvailable: toNullableBoolUpdate(inf.elevatorAvailable),
+              wheelchairAvailable: toNullableBoolUpdate(inf.wheelchairAvailable),
+              noOfFloors: inf.noOfFloors !== undefined ? toNullableInt(inf.noOfFloors) : undefined,
               buildingType: inf.buildingType ?? undefined,
               specifiedBuildingType: inf.specifiedBuildingType ?? undefined,
-              noOfLifts: inf.noOfLifts !== undefined ? Number(inf.noOfLifts) : undefined,
-              noOfEntryGates: inf.noOfEntryGates !== undefined ? Number(inf.noOfEntryGates) : undefined,
-              noOfExitGates: inf.noOfExitGates !== undefined ? Number(inf.noOfExitGates) : undefined,
+              noOfLifts: inf.noOfLifts !== undefined ? toNullableInt(inf.noOfLifts) : undefined,
+              noOfEntryGates: inf.noOfEntryGates !== undefined ? toNullableInt(inf.noOfEntryGates) : undefined,
+              noOfExitGates: inf.noOfExitGates !== undefined ? toNullableInt(inf.noOfExitGates) : undefined,
               buildingNameWing: inf.buildingNameWing ?? undefined,
               floorBuildingDetails: inf.floorBuildingDetails ?? undefined,
-              washroomsEachFloor: inf.washroomsEachFloor !== undefined ? Number(inf.washroomsEachFloor) : undefined,
-              maleWashroomsEachFloor: inf.maleWashroomsEachFloor !== undefined ? Number(inf.maleWashroomsEachFloor) : undefined,
-              femaleWashroomsEachFloor: inf.femaleWashroomsEachFloor !== undefined ? Number(inf.femaleWashroomsEachFloor) : undefined,
-              noOfCctvCameras: inf.noOfCctvCameras !== undefined ? Number(inf.noOfCctvCameras) : undefined,
+              washroomsEachFloor: inf.washroomsEachFloor !== undefined ? toNullableInt(inf.washroomsEachFloor) : undefined,
+              maleWashroomsEachFloor: inf.maleWashroomsEachFloor !== undefined ? toNullableInt(inf.maleWashroomsEachFloor) : undefined,
+              femaleWashroomsEachFloor: inf.femaleWashroomsEachFloor !== undefined ? toNullableInt(inf.femaleWashroomsEachFloor) : undefined,
+              noOfCctvCameras: inf.noOfCctvCameras !== undefined ? toNullableInt(inf.noOfCctvCameras) : undefined,
               cctvAreas: inf.cctvAreas ?? undefined,
               drinkingWaterArea: inf.drinkingWaterArea ?? undefined,
               parkingAvailable: Boolean(inf.parkingAvailable),
@@ -659,14 +710,16 @@ export class CentreService {
               acAvailable: Boolean(inf.acAvailable),
               lockerFacility: Boolean(inf.lockerFacility),
               separateEntryExit: Boolean(inf.separateEntryExit),
-              suitablePwd: Boolean(inf.suitablePwd),
-              rampFacility: Boolean(inf.rampFacility),
-              railingSupport: Boolean(inf.railingSupport),
+              suitablePwd: toNullableBoolUpdate(inf.suitablePwd),
+              rampFacility: toNullableBoolUpdate(inf.rampFacility),
+              railingSupport: toNullableBoolUpdate(inf.railingSupport),
               cctvLobby: Boolean(inf.cctvLobby),
-              serverRoomAvailable: Boolean(inf.serverRoomAvailable),
-              acInServerRoom: Boolean(inf.acInServerRoom),
-              serverRoomUpsNetwork: Boolean(inf.serverRoomUpsNetwork),
-              dedicatedServerRoom: Boolean(inf.dedicatedServerRoom),
+              serverRoomAvailable: toNullableBoolUpdate(inf.serverRoomAvailable),
+              acInServerRoom: toNullableBoolUpdate(inf.acInServerRoom),
+              serverRoomUpsNetwork: toNullableBoolUpdate(inf.serverRoomUpsNetwork),
+              dedicatedServerRoom: toNullableBoolUpdate(inf.dedicatedServerRoom),
+              serverRoomCctvAvailable: toNullableBoolUpdate(inf.serverRoomCctvAvailable),
+              serverRoomCctvCount: inf.serverRoomCctvCount !== undefined ? toNullableInt(inf.serverRoomCctvCount) : undefined,
               // Extended Power & Generators
               electricityProvider: inf.electricityProvider ?? undefined,
               connectionType: inf.connectionType ?? undefined,
@@ -707,22 +760,24 @@ export class CentreService {
               networkDiagramAvailable: Boolean(inf.networkDiagramAvailable),
               lanType: inf.lanType ?? undefined,
               // Safety & Medical
-              noOfFireExtinguishers: inf.noOfFireExtinguishers !== undefined ? Number(inf.noOfFireExtinguishers) : undefined,
-              fireSafetyClearanceDate: inf.fireSafetyClearanceDate ? new Date(inf.fireSafetyClearanceDate) : undefined,
-              fireExtinguisherRefillDate: inf.fireExtinguisherRefillDate ? new Date(inf.fireExtinguisherRefillDate) : undefined,
-              firstAidKit: Boolean(inf.firstAidKit),
-              fireExtinguisherEachFloor: Boolean(inf.fireExtinguisherEachFloor),
-              fireEmergencyAccessible: Boolean(inf.fireEmergencyAccessible),
-              assemblyArea: Boolean(inf.assemblyArea),
-              safetySignage: Boolean(inf.safetySignage),
-              safeArea: Boolean(inf.safeArea),
-              safeLateHours: Boolean(inf.safeLateHours),
-              adequateHygiene: Boolean(inf.adequateHygiene),
-              insuranceCoverage: Boolean(inf.insuranceCoverage),
-              medicalFacilityNearby: Boolean(inf.medicalFacilityNearby),
-              nearestHospitalDistanceKm: inf.nearestHospitalDistanceKm !== undefined ? Number(inf.nearestHospitalDistanceKm) : undefined,
+              noOfFireExtinguishers: inf.noOfFireExtinguishers !== undefined ? toNullableInt(inf.noOfFireExtinguishers) : undefined,
+              fireSafetyClearanceDate: inf.fireSafetyClearanceDate ? new Date(inf.fireSafetyClearanceDate) : inf.fireSafetyClearanceDate === null || inf.fireSafetyClearanceDate === '' ? null : undefined,
+              fireExtinguisherRefillDate: inf.fireExtinguisherRefillDate ? new Date(inf.fireExtinguisherRefillDate) : inf.fireExtinguisherRefillDate === null || inf.fireExtinguisherRefillDate === '' ? null : undefined,
+              firstAidKit: toNullableBoolUpdate(inf.firstAidKit),
+              fireExtinguisherEachFloor: toNullableBoolUpdate(inf.fireExtinguisherEachFloor),
+              fireEmergencyAccessible: toNullableBoolUpdate(inf.fireEmergencyAccessible),
+              emergencyExitSignage: toNullableBoolUpdate(inf.emergencyExitSignage),
+              assemblyArea: toNullableBoolUpdate(inf.assemblyArea),
+              safetySignage: toNullableBoolUpdate(inf.safetySignage),
+              safeArea: toNullableBoolUpdate(inf.safeArea),
+              safeLateHours: toNullableBoolUpdate(inf.safeLateHours),
+              adequateHygiene: toNullableBoolUpdate(inf.adequateHygiene),
+              insuranceCoverage: toNullableBoolUpdate(inf.insuranceCoverage),
+              medicalFacilityNearby: toNullableBoolUpdate(inf.medicalFacilityNearby),
+              nearestHospitalDistanceKm: inf.nearestHospitalDistanceKm !== undefined ? toNullableFloat(inf.nearestHospitalDistanceKm) : undefined,
+              nearestMedicalFacilityName: inf.nearestMedicalFacilityName !== undefined ? (inf.nearestMedicalFacilityName || null) : undefined,
               doctorOnCall: Boolean(inf.doctorOnCall),
-              ambulanceContactNumber: inf.ambulanceContactNumber ?? undefined,
+              ambulanceContactNumber: inf.ambulanceContactNumber !== undefined ? (inf.ambulanceContactNumber || null) : undefined,
             },
           });
         }
@@ -782,43 +837,36 @@ export class CentreService {
           for (let bIdx = 0; bIdx < data.buildings.length; bIdx++) {
             const b = data.buildings[bIdx];
             const buildingOrder = b.buildingOrder ?? bIdx + 1;
-            const buildingName = b.buildingName || `Building ${buildingOrder}`;
+            const buildingName = b.buildingName ?? '';
 
             // Upsert building
             let buildingRec = b.id
               ? await tx.centreBuilding.findFirst({ where: { id: b.id, centreId } })
               : await tx.centreBuilding.findFirst({ where: { centreId, buildingOrder } });
 
+            const buildingData = {
+              buildingName,
+              buildingOrder,
+              noOfFloors: toNullableInt(b.noOfFloors),
+              entryGateCount: toNullableInt(b.entryGateCount),
+              exitGateCount: toNullableInt(b.exitGateCount),
+              receptionPresent: toNullableBool(b.receptionPresent),
+              waitingAreaPresent: toNullableBool(b.waitingAreaPresent),
+              drinkingWaterAvailable: toNullableBool(b.drinkingWaterAvailable),
+              liftAvailable: toNullableBool(b.liftAvailable),
+              noOfLifts: toNullableInt(b.noOfLifts),
+            };
+
             if (buildingRec) {
               buildingRec = await tx.centreBuilding.update({
                 where: { id: buildingRec.id },
-                data: {
-                  buildingName,
-                  buildingOrder,
-                  noOfFloors: b.noOfFloors ?? buildingRec.noOfFloors,
-                  entryGateCount: b.entryGateCount ?? buildingRec.entryGateCount,
-                  exitGateCount: b.exitGateCount ?? buildingRec.exitGateCount,
-                  receptionPresent: b.receptionPresent ?? buildingRec.receptionPresent,
-                  waitingAreaPresent: b.waitingAreaPresent ?? buildingRec.waitingAreaPresent,
-                  drinkingWaterAvailable: b.drinkingWaterAvailable ?? buildingRec.drinkingWaterAvailable,
-                  liftAvailable: b.liftAvailable ?? buildingRec.liftAvailable,
-                  noOfLifts: b.noOfLifts ?? buildingRec.noOfLifts,
-                },
+                data: buildingData,
               });
             } else {
               buildingRec = await tx.centreBuilding.create({
                 data: {
                   centreId,
-                  buildingName,
-                  buildingOrder,
-                  noOfFloors: b.noOfFloors ?? 1,
-                  entryGateCount: b.entryGateCount ?? 1,
-                  exitGateCount: b.exitGateCount ?? 1,
-                  receptionPresent: Boolean(b.receptionPresent),
-                  waitingAreaPresent: Boolean(b.waitingAreaPresent),
-                  drinkingWaterAvailable: Boolean(b.drinkingWaterAvailable),
-                  liftAvailable: Boolean(b.liftAvailable),
-                  noOfLifts: b.noOfLifts ?? 0,
+                  ...buildingData,
                 },
               });
             }
@@ -828,53 +876,41 @@ export class CentreService {
               for (let fIdx = 0; fIdx < b.floors.length; fIdx++) {
                 const f = b.floors[fIdx];
                 const floorOrder = f.floorOrder ?? fIdx + 1;
-                const floorName = f.floorName || `Floor ${floorOrder}`;
+                const floorName = f.floorName ?? '';
 
                 let floorRec = f.id
                   ? await tx.centreFloor.findFirst({ where: { id: f.id, buildingId: buildingRec.id } })
                   : await tx.centreFloor.findFirst({ where: { buildingId: buildingRec.id, floorOrder } });
 
+                const floorData = {
+                  floorName,
+                  floorOrder,
+                  noOfLabs: toNullableInt(f.noOfLabs),
+                  washroomsAvailable: toNullableBool(f.washroomsAvailable),
+                  totalWashrooms: toNullableInt(f.totalWashrooms),
+                  maleWashrooms: toNullableInt(f.maleWashrooms),
+                  femaleWashrooms: toNullableInt(f.femaleWashrooms),
+                  drinkingWaterAvailable: toNullableBool(f.drinkingWaterAvailable),
+                  acAvailable: toNullableBool(f.acAvailable),
+                  sufficientFans: toNullableBool(f.sufficientFans),
+                  fireExtinguisherAvailable: toNullableBool(f.fireExtinguisherAvailable),
+                  cctvCoverage: toNullableBool(f.cctvCoverage),
+                  pwdAccessible: toNullableBool(f.pwdAccessible),
+                  rampOrLiftAccess: toNullableBool(f.rampOrLiftAccess),
+                  pwdWashroomAvailable: toNullableBool(f.pwdWashroomAvailable),
+                };
+
                 if (floorRec) {
                   floorRec = await tx.centreFloor.update({
                     where: { id: floorRec.id },
-                    data: {
-                      floorName,
-                      floorOrder,
-                      noOfLabs: f.noOfLabs ?? floorRec.noOfLabs,
-                      washroomsAvailable: f.washroomsAvailable ?? floorRec.washroomsAvailable,
-                      totalWashrooms: f.totalWashrooms ?? floorRec.totalWashrooms,
-                      maleWashrooms: f.maleWashrooms ?? floorRec.maleWashrooms,
-                      femaleWashrooms: f.femaleWashrooms ?? floorRec.femaleWashrooms,
-                      drinkingWaterAvailable: f.drinkingWaterAvailable ?? floorRec.drinkingWaterAvailable,
-                      acAvailable: f.acAvailable ?? floorRec.acAvailable,
-                      sufficientFans: f.sufficientFans ?? floorRec.sufficientFans,
-                      fireExtinguisherAvailable: f.fireExtinguisherAvailable ?? floorRec.fireExtinguisherAvailable,
-                      cctvCoverage: f.cctvCoverage ?? floorRec.cctvCoverage,
-                      pwdAccessible: f.pwdAccessible ?? floorRec.pwdAccessible,
-                      rampOrLiftAccess: f.rampOrLiftAccess ?? floorRec.rampOrLiftAccess,
-                      pwdWashroomAvailable: f.pwdWashroomAvailable ?? floorRec.pwdWashroomAvailable,
-                    },
+                    data: floorData,
                   });
                 } else {
                   floorRec = await tx.centreFloor.create({
                     data: {
                       buildingId: buildingRec.id,
                       centreId,
-                      floorName,
-                      floorOrder,
-                      noOfLabs: f.noOfLabs ?? 1,
-                      washroomsAvailable: Boolean(f.washroomsAvailable),
-                      totalWashrooms: f.totalWashrooms ?? 0,
-                      maleWashrooms: f.maleWashrooms ?? 0,
-                      femaleWashrooms: f.femaleWashrooms ?? 0,
-                      drinkingWaterAvailable: Boolean(f.drinkingWaterAvailable),
-                      acAvailable: Boolean(f.acAvailable),
-                      sufficientFans: Boolean(f.sufficientFans),
-                      fireExtinguisherAvailable: Boolean(f.fireExtinguisherAvailable),
-                      cctvCoverage: Boolean(f.cctvCoverage),
-                      pwdAccessible: Boolean(f.pwdAccessible),
-                      rampOrLiftAccess: Boolean(f.rampOrLiftAccess),
-                      pwdWashroomAvailable: Boolean(f.pwdWashroomAvailable),
+                      ...floorData,
                     },
                   });
                 }
@@ -884,7 +920,7 @@ export class CentreService {
                   for (let lIdx = 0; lIdx < f.labs.length; lIdx++) {
                     const l = f.labs[lIdx];
                     const labOrder = l.labOrder ?? lIdx + 1;
-                    const labName = l.labName || `Lab ${labOrder}`;
+                    const labName = l.labName ?? '';
 
                     let labRec = l.id
                       ? await tx.centreLab.findFirst({ where: { id: l.id, floorId: floorRec.id } })
@@ -893,42 +929,41 @@ export class CentreService {
                     const labData = {
                       labName,
                       labOrder,
-                      labType: l.labType || 'Dedicated CBT Lab',
+                      labType: l.labType || null,
                       customLabType: l.customLabType || null,
-                      totalNodes: l.totalNodes ?? 0,
-                      examNodes: l.examNodes ?? 0,
-                      workingNodes: l.workingNodes ?? 0,
-                      pwdSuitable: Boolean(l.pwdSuitable),
-                      adjacentComputerDistanceFt:
-                        l.adjacentComputerDistanceFt !== undefined ? Number(l.adjacentComputerDistanceFt) : null,
-                      partitionAvailable: Boolean(l.partitionAvailable),
+                      totalNodes: toNullableInt(l.totalNodes),
+                      examNodes: toNullableInt(l.examNodes),
+                      workingNodes: toNullableInt(l.workingNodes),
+                      pwdSuitable: toNullableBool(l.pwdSuitable),
+                      adjacentComputerDistanceFt: toNullableFloat(l.adjacentComputerDistanceFt),
+                      partitionAvailable: toNullableBool(l.partitionAvailable),
                       partitionType: l.partitionType || null,
-                      systemOwnership: l.systemOwnership || 'Owned',
+                      systemOwnership: l.systemOwnership || null,
                       systemOwnershipRemarks: l.systemOwnershipRemarks || null,
-                      renovationPlanned: Boolean(l.renovationPlanned),
+                      renovationPlanned: toNullableBool(l.renovationPlanned),
                       renovationStartDate: l.renovationStartDate ? new Date(l.renovationStartDate) : null,
                       renovationEndDate: l.renovationEndDate ? new Date(l.renovationEndDate) : null,
                       renovationRemarks: l.renovationRemarks || null,
-                      canFormatSystems: Boolean(l.canFormatSystems),
-                      canChangeIp: Boolean(l.canChangeIp),
-                      canChangeSystemNames: Boolean(l.canChangeSystemNames),
-                      internetAvailable: Boolean(l.internetAvailable),
-                      upsAvailable: Boolean(l.upsAvailable),
-                      upsCapacityKva: l.upsCapacityKva !== undefined ? Number(l.upsCapacityKva) : null,
-                      printerAvailable: Boolean(l.printerAvailable),
-                      biometricAvailable: Boolean(l.biometricAvailable),
-                      cctvAvailable: Boolean(l.cctvAvailable),
-                      cctvCount: l.cctvCount ?? 0,
-                      jammerInstallable: Boolean(l.jammerInstallable),
+                      canFormatSystems: toNullableBool(l.canFormatSystems),
+                      canChangeIp: toNullableBool(l.canChangeIp),
+                      canChangeSystemNames: toNullableBool(l.canChangeSystemNames),
+                      internetAvailable: toNullableBool(l.internetAvailable),
+                      upsAvailable: toNullableBool(l.upsAvailable),
+                      upsCapacityKva: toNullableFloat(l.upsCapacityKva),
+                      printerAvailable: toNullableBool(l.printerAvailable),
+                      biometricAvailable: toNullableBool(l.biometricAvailable),
+                      cctvAvailable: toNullableBool(l.cctvAvailable),
+                      cctvCount: toNullableInt(l.cctvCount),
+                      jammerInstallable: toNullableBool(l.jammerInstallable),
                       seatingType: l.seatingType || null,
-                      candidateDeskAvailable: Boolean(l.candidateDeskAvailable),
-                      candidateChairAvailable: Boolean(l.candidateChairAvailable),
-                      invigilatorSeatAvailable: Boolean(l.invigilatorSeatAvailable),
-                      whiteboardAvailable: Boolean(l.whiteboardAvailable),
-                      fireExtinguisherAvailable: Boolean(l.fireExtinguisherAvailable),
-                      emergencyExitAvailable: Boolean(l.emergencyExitAvailable),
-                      emergencySignageAvailable: Boolean(l.emergencySignageAvailable),
-                      firstAidAvailable: Boolean(l.firstAidAvailable),
+                      candidateDeskAvailable: toNullableBool(l.candidateDeskAvailable),
+                      candidateChairAvailable: toNullableBool(l.candidateChairAvailable),
+                      invigilatorSeatAvailable: toNullableBool(l.invigilatorSeatAvailable),
+                      whiteboardAvailable: toNullableBool(l.whiteboardAvailable),
+                      fireExtinguisherAvailable: toNullableBool(l.fireExtinguisherAvailable),
+                      emergencyExitAvailable: toNullableBool(l.emergencyExitAvailable),
+                      emergencySignageAvailable: toNullableBool(l.emergencySignageAvailable),
+                      firstAidAvailable: toNullableBool(l.firstAidAvailable),
                     };
 
                     if (labRec) {
@@ -997,6 +1032,8 @@ export class CentreService {
       fileUrl: string;
       fileSize?: number;
       mimeType?: string;
+      centreType?: string;
+      centre_type?: string;
     }
   ) {
     const centre = await this.resolveCentreForUser(userId);
@@ -1011,7 +1048,7 @@ export class CentreService {
 
     const allowedMime = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
     if (payload.mimeType && !allowedMime.includes(payload.mimeType)) {
-      throw new Error('Unsupported file format. Please upload PDF, JPG, or PNG.');
+      throw new Error('Unsupported file format. Please upload PDF.');
     }
 
     const existingDoc = await prisma.centreDocument.findFirst({
@@ -1055,6 +1092,20 @@ export class CentreService {
           });
         }
 
+        const passedType = payload.centreType || payload.centre_type;
+        if (passedType) {
+          const orgVal = (
+            passedType === 'PARTNERSHIP_FIRM' ? 'Partnership' :
+            passedType === 'PROPRIETORSHIP' ? 'Proprietorship' :
+            passedType === 'TRUST_SOCIETY' ? 'Trust/Society' :
+            passedType
+          );
+          await tx.centre.update({
+            where: { id: centre.id },
+            data: { organizationType: orgVal },
+          });
+        }
+
         await tx.auditLog.create({
           data: {
             userId,
@@ -1074,8 +1125,8 @@ export class CentreService {
         return savedDoc;
       },
       {
-        timeout: 25000,
-        maxWait: 10000,
+        timeout: 30000,
+        maxWait: 15000,
       }
     );
 
@@ -1145,16 +1196,18 @@ export class CentreService {
     });
 
     return prisma.$transaction(async (tx) => {
-      // Find existing active asset to replace
-      const existingAsset = await tx.centreMediaAsset.findFirst({
-        where: {
-          centreId: resolvedCentreId,
-          entityType: payload.entityType,
-          entityId: payload.entityId,
-          fieldKey: payload.fieldKey,
-          isActive: true,
-        },
-      });
+      // Find existing active asset to replace (only when allowMultiple is false)
+      const existingAsset = payload.allowMultiple
+        ? null
+        : await tx.centreMediaAsset.findFirst({
+            where: {
+              centreId: resolvedCentreId,
+              entityType: payload.entityType,
+              entityId: payload.entityId,
+              fieldKey: payload.fieldKey,
+              isActive: true,
+            },
+          });
 
       const nextVersion = existingAsset ? existingAsset.version + 1 : 1;
 
@@ -1212,7 +1265,37 @@ export class CentreService {
       });
 
       return newAsset;
+    }, { maxWait: 15000, timeout: 30000 });
+  }
+
+  /**
+   * Soft-deletes a CentreMediaAsset (enforcing tenant ownership and non-verified status)
+   */
+  static async deleteMediaAsset(userId: string, callerRole: string, assetId: string) {
+    const asset = await prisma.centreMediaAsset.findUnique({
+      where: { id: assetId },
     });
+
+    if (!asset) {
+      throw new Error('Media asset not found.');
+    }
+
+    if (callerRole === 'CENTRE') {
+      const centre = await this.resolveCentreForUser(userId);
+      if (!centre || centre.id !== asset.centreId) {
+        throw new Error('Unauthorized: You can only delete media belonging to your own centre.');
+      }
+      if (asset.status === 'Verified') {
+        throw new Error('Verified media assets cannot be deleted.');
+      }
+    }
+
+    await prisma.centreMediaAsset.update({
+      where: { id: assetId },
+      data: { isActive: false },
+    });
+
+    return { deleted: true, id: assetId };
   }
 
   /**
@@ -1522,32 +1605,76 @@ export class CentreService {
     // 3. Step 3 Validation: Mandatory Documents
     const uploadedDocTypes = new Set(fullCentre.documents.map((d) => d.documentType.toLowerCase()));
     const missingDocs: string[] = [];
+    const entityType = normalizeCentreType(fullCentre.organizationType);
 
+    // Common Legal Documents (all 3 entity types, PDF)
+    if (!uploadedDocTypes.has('mou')) {
+      missingDocs.push('MOU - Rs 500 stamp');
+    }
+    if (!uploadedDocTypes.has('nda')) {
+      missingDocs.push('NDA - Rs 100 stamp');
+    }
+    if (
+      !uploadedDocTypes.has('registration_certificate') &&
+      !uploadedDocTypes.has('shop_act') &&
+      !uploadedDocTypes.has('msme_certificate') &&
+      !uploadedDocTypes.has('establishment_documents') &&
+      !uploadedDocTypes.has('gst_document') &&
+      !uploadedDocTypes.has('gst_certificate')
+    ) {
+      missingDocs.push('Centre Registration Certificate / Establishment Documents / Shop Act / MSME Certificate');
+    }
     if (!uploadedDocTypes.has('current_electricity_bill') && !uploadedDocTypes.has('electricity_bill')) {
       missingDocs.push('Current Electricity Bill');
     }
-    if (!uploadedDocTypes.has('cancelled_cheque')) {
-      missingDocs.push('Cancelled Cheque');
+    if (!uploadedDocTypes.has('notarized_affidavit')) {
+      missingDocs.push('Notarized Affidavit');
     }
-    if (!uploadedDocTypes.has('centre_pan')) {
-      missingDocs.push('Centre PAN');
+    if (!uploadedDocTypes.has('willingness_letter')) {
+      missingDocs.push('Willingness Letter');
     }
-    if (!uploadedDocTypes.has('gst_document') && !uploadedDocTypes.has('gst_certificate')) {
-      missingDocs.push('GST Document');
+    if (!uploadedDocTypes.has('signature_authorization')) {
+      missingDocs.push('Signature Authorization');
     }
 
-    if (fullCentre.organizationType === 'Trust' || fullCentre.organizationType === 'Society') {
+    // Entity-Specific Documents (PDF)
+    if (entityType === 'TRUST_SOCIETY') {
       if (
-        !uploadedDocTypes.has('trust_society_certificate') &&
+        !uploadedDocTypes.has('trust_deed_society_certificate') &&
         !uploadedDocTypes.has('trust_deed') &&
-        !uploadedDocTypes.has('society_certificate')
+        !uploadedDocTypes.has('society_certificate') &&
+        !uploadedDocTypes.has('trust_society_certificate')
       ) {
         missingDocs.push('Trust Deed / Society Certificate');
       }
-    }
-    if (fullCentre.organizationType === 'Partnership') {
+      if (!uploadedDocTypes.has('affiliation_letter')) {
+        missingDocs.push('Affiliation Letter');
+      }
+      if (!uploadedDocTypes.has('members_list') && !uploadedDocTypes.has('trustee_list')) {
+        missingDocs.push('List of Trustees / Members');
+      }
+      if (!uploadedDocTypes.has('member_kyc')) {
+        missingDocs.push('Member KYC / ID Proof');
+      }
+      if (!uploadedDocTypes.has('pan_card') && !uploadedDocTypes.has('centre_pan')) {
+        missingDocs.push('PAN Card of Trust / Society');
+      }
+    } else if (entityType === 'PARTNERSHIP_FIRM') {
       if (!uploadedDocTypes.has('partnership_deed')) {
-        missingDocs.push('Partnership Deed');
+        missingDocs.push('Registered Partnership Deed');
+      }
+      if (!uploadedDocTypes.has('partner_kyc')) {
+        missingDocs.push('Partner KYC / ID Proofs');
+      }
+      if (!uploadedDocTypes.has('affiliation_letter')) {
+        missingDocs.push('Affiliation Letter');
+      }
+      if (!uploadedDocTypes.has('pan_card') && !uploadedDocTypes.has('centre_pan')) {
+        missingDocs.push('PAN Card of the Partnership Firm');
+      }
+    } else if (entityType === 'PROPRIETORSHIP') {
+      if (!uploadedDocTypes.has('pan_card') && !uploadedDocTypes.has('proprietor_pan') && !uploadedDocTypes.has('centre_pan')) {
+        missingDocs.push('PAN Card of the Owner');
       }
     }
 

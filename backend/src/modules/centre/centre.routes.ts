@@ -27,6 +27,7 @@ router.post('/draft', validateRequest({ body: saveDraftSchema }), CentreControll
 router.post('/documents/upload', validateRequest({ body: uploadDocumentSchema }), CentreController.uploadDocument);
 router.post('/media/upload', validateRequest({ body: uploadMediaAssetSchema }), CentreController.uploadMediaAsset);
 router.get('/media/:assetId', CentreController.getMediaAssetDownload);
+router.delete('/media/:assetId', CentreController.deleteMediaAsset);
 router.get('/documents/:docId/download', CentreController.getDocumentDownload);
 router.delete('/documents/:docId', CentreController.deleteDocument);
 

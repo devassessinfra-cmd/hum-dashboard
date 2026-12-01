@@ -123,6 +123,7 @@ export const ENDPOINTS = {
     DELETE_DOC: (docId) => `/centre/documents/${docId}`,
     UPLOAD_MEDIA: '/centre/media/upload',
     MEDIA_DOWNLOAD: (assetId) => `/centre/media/${assetId}`,
+    DELETE_MEDIA: (assetId) => `/centre/media/${assetId}`,
     DOC_DOWNLOAD: (docId) => `/centre/documents/${docId}/download`,
     STATUS: '/centre/status',
     INVITE_USER: '/centre/invite-user',

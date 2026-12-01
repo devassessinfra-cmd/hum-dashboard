@@ -5,6 +5,7 @@ import {
 } from 'lucide-react';
 import {
   INDIAN_STATES, CENTRE_CATEGORIES, ORGANIZATION_TYPES,
+  CENTRE_TYPES, normalizeCentreType,
   REGIONS, REGION_LABELS
 } from './constants';
 
@@ -20,10 +21,24 @@ export function Submodule1BasicInfo({
   const isVerified = reviewStatus === 'VERIFIED';
 
   const handleChange = (field, value) => {
-    setBasicInfo((prev) => ({
-      ...prev,
-      [field]: value,
-    }));
+    setBasicInfo((prev) => {
+      const next = {
+        ...prev,
+        [field]: value,
+      };
+      if (field === 'organizationType' || field === 'centreType') {
+        const norm = normalizeCentreType(value);
+        next.centreType = norm;
+        next.centre_type = norm;
+        next.organizationType =
+          norm === 'PARTNERSHIP_FIRM'
+            ? 'Partnership Firm'
+            : norm === 'PROPRIETORSHIP'
+            ? 'Proprietorship'
+            : 'Trust/Society';
+      }
+      return next;
+    });
   };
 
   const handleCapacityChange = (field, value) => {
@@ -157,15 +172,23 @@ export function Submodule1BasicInfo({
             </label>
             <select
               id="organizationType"
-              className="form-control"
-              value={basicInfo.organizationType || 'Trust/Society'}
+              name="organizationType"
+              className={`form-control ${validationErrors.organizationType || validationErrors.centreType ? 'is-invalid' : ''}`}
+              value={normalizeCentreType(basicInfo.centreType || basicInfo.organizationType)}
               onChange={(e) => handleChange('organizationType', e.target.value)}
               disabled={isReadOnly}
             >
-              {ORGANIZATION_TYPES.map((org) => (
-                <option key={org} value={org}>{org}</option>
+              {CENTRE_TYPES.map((type) => (
+                <option key={type.value} value={type.value}>
+                  {type.label}
+                </option>
               ))}
             </select>
+            {(validationErrors.organizationType || validationErrors.centreType) && (
+              <span className="form-feedback" style={{ color: 'var(--color-danger)', fontSize: '0.75rem' }}>
+                {validationErrors.organizationType || validationErrors.centreType}
+              </span>
+            )}
           </div>
 
           <div className="form-group">
