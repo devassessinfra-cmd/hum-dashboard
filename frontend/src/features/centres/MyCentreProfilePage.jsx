@@ -284,6 +284,17 @@ export default function MyCentreProfilePage() {
 
   const reworkRequiredSubmodules = submoduleReviews.filter((r) => r.status === 'REWORK_REQUIRED');
 
+  const stripLargeDataUrls = (obj) => {
+    if (!obj || typeof obj !== 'object') return obj;
+    const copy = { ...obj };
+    for (const k of Object.keys(copy)) {
+      if (typeof copy[k] === 'string' && copy[k].startsWith('data:') && copy[k].length > 200000) {
+        delete copy[k];
+      }
+    }
+    return copy;
+  };
+
   // ── Save Draft Operation ──────────────────────────────────────────────────
   const handleSaveDraft = async () => {
     setSaving(true);
@@ -293,19 +304,17 @@ export default function MyCentreProfilePage() {
       const payload = {
         ...basicInfo,
         contacts: [
-          { personType: 'Owner', ...personnel.owner },
-          { personType: 'Centre CS', ...personnel.cs },
-          { personType: 'IT Person', ...personnel.it },
-          { personType: 'Electrician', ...personnel.electrician },
+          stripLargeDataUrls({ personType: 'Owner', ...personnel.owner }),
+          stripLargeDataUrls({ personType: 'Centre CS', ...personnel.cs }),
+          stripLargeDataUrls({ personType: 'IT Person', ...personnel.it }),
+          stripLargeDataUrls({ personType: 'Electrician', ...personnel.electrician }),
         ],
         infrastructure: {
           ...basicInfo,
           ...infrastructure,
           ...powerNetwork,
         },
-        bankAccount: {
-          ...bank,
-        },
+        bankAccount: stripLargeDataUrls({ ...bank }),
         buildings,
       };
 
@@ -327,14 +336,45 @@ export default function MyCentreProfilePage() {
     }
   };
 
+  // Vercel Serverless has a 4.5 MB request body limit. Chunk >2 MB Base64 payloads safely.
+  const postWithChunkFallback = async (endpoint, payload) => {
+    const CHUNK_THRESHOLD = 2 * 1024 * 1024;
+    const CHUNK_SIZE = 1.5 * 1024 * 1024;
+    const rawUrl = payload?.fileUrl || '';
+
+    if (rawUrl.length <= CHUNK_THRESHOLD) {
+      return apiClient.post(endpoint, payload);
+    }
+
+    const sessionId = `upl_${Date.now()}_${Math.random().toString(36).slice(2, 10)}`;
+    const totalChunks = Math.ceil(rawUrl.length / CHUNK_SIZE);
+
+    for (let i = 0; i < totalChunks; i++) {
+      const chunkData = rawUrl.slice(i * CHUNK_SIZE, (i + 1) * CHUNK_SIZE);
+      await apiClient.post(ENDPOINTS.CENTRE_PORTAL.UPLOAD_CHUNK, {
+        sessionId,
+        chunkIndex: i,
+        totalChunks,
+        data: chunkData,
+      });
+    }
+
+    const { fileUrl: _omit, ...restPayload } = payload;
+    return apiClient.post(endpoint, {
+      ...restPayload,
+      uploadSessionId: sessionId,
+    });
+  };
+
   // ── Document Upload ───────────────────────────────────────────────────────
   const handleUploadDocument = async (docData) => {
     setUploadingDocType(docData.documentType);
     try {
-      // Auto-save draft first to ensure centre record exists
-      await handleSaveDraft();
+      if (!existingCentre?.id) {
+        await handleSaveDraft();
+      }
 
-      const res = await apiClient.post(ENDPOINTS.CENTRE_PORTAL.UPLOAD_DOC, docData);
+      const res = await postWithChunkFallback(ENDPOINTS.CENTRE_PORTAL.UPLOAD_DOC, docData);
       if (res && res.success) {
         showNotification(`${docData.documentName} uploaded successfully.`);
         setDocuments((prev) => {
@@ -367,8 +407,10 @@ export default function MyCentreProfilePage() {
   // ── Media Photo Upload & Delete ───────────────────────────────────────────
   const handleUploadMedia = async (mediaData) => {
     try {
-      await handleSaveDraft();
-      const res = await apiClient.post(ENDPOINTS.CENTRE_PORTAL.UPLOAD_MEDIA, mediaData);
+      if (!existingCentre?.id) {
+        await handleSaveDraft();
+      }
+      const res = await postWithChunkFallback(ENDPOINTS.CENTRE_PORTAL.UPLOAD_MEDIA, mediaData);
       if (res && res.success) {
         showNotification(`Media uploaded successfully.`);
         setMediaAssets((prev) => {

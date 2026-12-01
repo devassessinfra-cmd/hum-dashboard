@@ -1,5 +1,10 @@
 import { z } from 'zod';
 
+const nullableNumber = z.preprocess(
+  (val) => (val === '' || val === null || val === undefined ? null : val),
+  z.coerce.number().nullable().optional()
+);
+
 export const SUBMODULE_KEYS = [
   'BASIC_INFO',
   'PERSONNEL',
@@ -26,11 +31,11 @@ export const labDraftSchema = z
     labName: z.string().nullable().optional().default(''),
     labType: z.string().nullable().optional(),
     customLabType: z.string().nullable().optional(),
-    totalNodes: z.coerce.number().nullable().optional(),
-    examNodes: z.coerce.number().nullable().optional(),
-    workingNodes: z.coerce.number().nullable().optional(),
+    totalNodes: nullableNumber,
+    examNodes: nullableNumber,
+    workingNodes: nullableNumber,
     pwdSuitable: z.boolean().nullable().optional(),
-    adjacentComputerDistanceFt: z.coerce.number().nullable().optional(),
+    adjacentComputerDistanceFt: nullableNumber,
     partitionAvailable: z.boolean().nullable().optional(),
     partitionType: z.string().nullable().optional(),
     systemOwnership: z.string().nullable().optional(),
@@ -44,11 +49,11 @@ export const labDraftSchema = z
     canChangeSystemNames: z.boolean().nullable().optional(),
     internetAvailable: z.boolean().nullable().optional(),
     upsAvailable: z.boolean().nullable().optional(),
-    upsCapacityKva: z.coerce.number().nullable().optional(),
+    upsCapacityKva: nullableNumber,
     printerAvailable: z.boolean().nullable().optional(),
     biometricAvailable: z.boolean().nullable().optional(),
     cctvAvailable: z.boolean().nullable().optional(),
-    cctvCount: z.coerce.number().nullable().optional(),
+    cctvCount: nullableNumber,
     jammerInstallable: z.boolean().nullable().optional(),
     seatingType: z.string().nullable().optional(),
     candidateDeskAvailable: z.boolean().nullable().optional(),
@@ -67,11 +72,11 @@ export const floorDraftSchema = z
     id: z.string().optional(),
     floorOrder: z.coerce.number().optional().default(1),
     floorName: z.string().nullable().optional().default(''),
-    noOfLabs: z.coerce.number().nullable().optional(),
+    noOfLabs: nullableNumber,
     washroomsAvailable: z.boolean().nullable().optional(),
-    totalWashrooms: z.coerce.number().nullable().optional(),
-    maleWashrooms: z.coerce.number().nullable().optional(),
-    femaleWashrooms: z.coerce.number().nullable().optional(),
+    totalWashrooms: nullableNumber,
+    maleWashrooms: nullableNumber,
+    femaleWashrooms: nullableNumber,
     drinkingWaterAvailable: z.boolean().nullable().optional(),
     acAvailable: z.boolean().nullable().optional(),
     sufficientFans: z.boolean().nullable().optional(),
@@ -80,7 +85,7 @@ export const floorDraftSchema = z
     pwdAccessible: z.boolean().nullable().optional(),
     rampOrLiftAccess: z.boolean().nullable().optional(),
     pwdWashroomAvailable: z.boolean().nullable().optional(),
-    labs: z.array(labDraftSchema).optional().default([]),
+    labs: z.array(labDraftSchema).nullable().optional().default([]),
   })
   .passthrough();
 
@@ -89,21 +94,21 @@ export const buildingDraftSchema = z
     id: z.string().optional(),
     buildingOrder: z.coerce.number().optional().default(1),
     buildingName: z.string().nullable().optional().default(''),
-    noOfFloors: z.coerce.number().nullable().optional(),
-    entryGateCount: z.coerce.number().nullable().optional(),
-    exitGateCount: z.coerce.number().nullable().optional(),
+    noOfFloors: nullableNumber,
+    entryGateCount: nullableNumber,
+    exitGateCount: nullableNumber,
     receptionPresent: z.boolean().nullable().optional(),
     waitingAreaPresent: z.boolean().nullable().optional(),
     drinkingWaterAvailable: z.boolean().nullable().optional(),
     liftAvailable: z.boolean().nullable().optional(),
-    noOfLifts: z.coerce.number().nullable().optional(),
-    floors: z.array(floorDraftSchema).optional().default([]),
+    noOfLifts: nullableNumber,
+    floors: z.array(floorDraftSchema).nullable().optional().default([]),
   })
   .passthrough();
 
 export const saveDraftSchema = z
   .object({
-    centreName: z.string().optional(),
+    centreName: z.string().nullable().optional(),
     centreCategory: z.string().nullable().optional(),
     customCentreCategory: z.string().nullable().optional(),
     regionId: z.string().nullable().optional(),
@@ -113,15 +118,15 @@ export const saveDraftSchema = z
     cityName: z.string().nullable().optional(),
     district: z.string().nullable().optional(),
     taluka: z.string().nullable().optional(),
-    centreAddress: z.string().optional(),
-    pincode: z.string().optional(),
+    centreAddress: z.string().nullable().optional(),
+    pincode: z.string().nullable().optional(),
     eduCode: z.string().nullable().optional(),
     tcCode: z.string().nullable().optional(),
-    venueStatus: z.string().optional(),
-    previousExamConducted: z.boolean().optional(),
+    venueStatus: z.string().nullable().optional(),
+    previousExamConducted: z.boolean().nullable().optional(),
     previousEduExam: z.string().nullable().optional(),
-    officialEmail: z.string().optional(),
-    centreOfficialEmail: z.string().optional(),
+    officialEmail: z.string().nullable().optional(),
+    centreOfficialEmail: z.string().nullable().optional(),
     officialMobile: z.string().nullable().optional(),
     centreOfficialMobile: z.string().nullable().optional(),
     whatsappMobile: z.string().nullable().optional(),
@@ -133,36 +138,46 @@ export const saveDraftSchema = z
     phoneStd: z.string().nullable().optional(),
     centrePhoneNumberWithStdCode: z.string().nullable().optional(),
     googleMapLink: z.string().nullable().optional(),
-    busStandDistanceKm: z.coerce.number().nullable().optional(),
+    busStandDistanceKm: nullableNumber,
     busStandName: z.string().nullable().optional(),
-    railwayStationDistanceKm: z.coerce.number().nullable().optional(),
+    railwayStationDistanceKm: nullableNumber,
     railwayStationName: z.string().nullable().optional(),
-    mainRoadDistanceKm: z.coerce.number().nullable().optional(),
-    signBoardsAvailable: z.boolean().optional(),
+    mainRoadDistanceKm: nullableNumber,
+    signBoardsAvailable: z.boolean().nullable().optional(),
     remarks: z.string().nullable().optional(),
-    organizationType: z.string().optional(),
-    centreType: z.string().optional(),
-    centre_type: z.string().optional(),
-    totalNodes: z.union([z.number(), z.string()]).optional(),
-    actualNodes: z.coerce.number().optional(),
-    examNodes: z.coerce.number().optional(),
-    capacity: z.record(z.unknown()).optional(),
-    contacts: z.array(z.record(z.unknown())).optional(),
-    infrastructure: z.record(z.unknown()).optional(),
-    bankAccount: z.record(z.unknown()).optional(),
-    buildings: z.array(buildingDraftSchema).optional(),
+    organizationType: z.string().nullable().optional(),
+    centreType: z.string().nullable().optional(),
+    centre_type: z.string().nullable().optional(),
+    totalNodes: z.union([z.number(), z.string()]).nullable().optional(),
+    actualNodes: nullableNumber,
+    examNodes: nullableNumber,
+    capacity: z.record(z.unknown()).nullable().optional(),
+    contacts: z.array(z.record(z.unknown())).nullable().optional(),
+    infrastructure: z.record(z.unknown()).nullable().optional(),
+    bankAccount: z.record(z.unknown()).nullable().optional(),
+    buildings: z.array(buildingDraftSchema).nullable().optional(),
   })
   .passthrough();
+
+export const uploadChunkSchema = z.object({
+  sessionId: z.string().min(1, 'sessionId is required'),
+  chunkIndex: z.coerce.number().int().min(0),
+  totalChunks: z.coerce.number().int().min(1),
+  data: z.string().min(1, 'chunk data is required'),
+});
 
 export const uploadDocumentSchema = z.object({
   documentType: z.string().min(1, 'Document type is required'),
   documentName: z.string().optional(),
   fileName: z.string().min(1, 'File name is required'),
-  fileUrl: z.string().min(1, 'File URL or content is required'),
+  fileUrl: z.string().optional(),
+  uploadSessionId: z.string().optional(),
   fileSize: z.number().optional(),
   mimeType: z.string().optional(),
   centreType: z.string().optional(),
   centre_type: z.string().optional(),
+}).refine((d) => Boolean(d.fileUrl || d.uploadSessionId), {
+  message: 'File URL or uploadSessionId is required',
 });
 
 export const inviteCentreUserSchema = z
@@ -216,11 +231,14 @@ export const uploadMediaAssetSchema = z.object({
   fieldKey: z.string().min(1, 'fieldKey is required'),
   assetCategory: z.enum(['PHOTO', 'DOCUMENT']).optional().default('PHOTO'),
   fileName: z.string().min(1, 'fileName is required'),
-  fileUrl: z.string().min(1, 'fileUrl (Base64 payload or URL) is required'),
+  fileUrl: z.string().optional(),
+  uploadSessionId: z.string().optional(),
   fileSize: z.number().optional(),
   mimeType: z.string().min(1, 'mimeType is required'),
   centreId: z.string().optional(),
   allowMultiple: z.boolean().optional().default(false),
+}).refine((d) => Boolean(d.fileUrl || d.uploadSessionId), {
+  message: 'fileUrl or uploadSessionId is required',
 });
 
 export type SaveDraftInput = z.infer<typeof saveDraftSchema>;

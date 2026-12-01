@@ -1052,6 +1052,55 @@ export class CentreService {
   }
 
   /**
+   * Stores a single upload chunk in MySQL for Vercel-safe (>4.5MB) uploads
+   */
+  static async saveUploadChunk(payload: {
+    sessionId: string;
+    chunkIndex: number;
+    totalChunks: number;
+    data: string;
+  }) {
+    await prisma.centreUploadChunk.upsert({
+      where: {
+        sessionId_chunkIndex: {
+          sessionId: payload.sessionId,
+          chunkIndex: payload.chunkIndex,
+        },
+      },
+      create: {
+        sessionId: payload.sessionId,
+        chunkIndex: payload.chunkIndex,
+        data: payload.data,
+      },
+      update: {
+        data: payload.data,
+      },
+    });
+    return {
+      sessionId: payload.sessionId,
+      chunkIndex: payload.chunkIndex,
+      totalChunks: payload.totalChunks,
+      received: true,
+    };
+  }
+
+  /**
+   * Assembles ordered chunks from MySQL and cleans up temporary chunk rows
+   */
+  static async assembleUploadChunks(sessionId: string): Promise<string> {
+    const chunks = await prisma.centreUploadChunk.findMany({
+      where: { sessionId },
+      orderBy: { chunkIndex: 'asc' },
+    });
+    if (!chunks || chunks.length === 0) {
+      throw new Error('Upload session chunks not found or expired. Please retry upload.');
+    }
+    const assembled = chunks.map((c) => c.data).join('');
+    await prisma.centreUploadChunk.deleteMany({ where: { sessionId } });
+    return assembled;
+  }
+
+  /**
    * Uploads or replaces a supporting compliance document
    */
   static async uploadDocument(
@@ -1061,7 +1110,8 @@ export class CentreService {
       documentType: string;
       documentName?: string;
       fileName: string;
-      fileUrl: string;
+      fileUrl?: string;
+      uploadSessionId?: string;
       fileSize?: number;
       mimeType?: string;
       centreType?: string;
@@ -1071,6 +1121,14 @@ export class CentreService {
     const centre = await this.resolveCentreForUser(userId);
     if (!centre) {
       throw new Error('Please start your centre registration draft first.');
+    }
+
+    const resolvedFileUrl = payload.uploadSessionId
+      ? await this.assembleUploadChunks(payload.uploadSessionId)
+      : payload.fileUrl || '';
+
+    if (!resolvedFileUrl) {
+      throw new Error('File URL or content is required.');
     }
 
     const maxSize = 10 * 1024 * 1024;
@@ -1097,7 +1155,7 @@ export class CentreService {
             where: { id: existingDoc.id },
             data: {
               fileName: payload.fileName,
-              fileUrl: payload.fileUrl,
+              fileUrl: resolvedFileUrl,
               fileSize: payload.fileSize || 0,
               mimeType: payload.mimeType || 'application/pdf',
               status: 'Pending',
@@ -1115,7 +1173,7 @@ export class CentreService {
               documentType: payload.documentType,
               documentName: payload.documentName || payload.documentType,
               fileName: payload.fileName,
-              fileUrl: payload.fileUrl,
+              fileUrl: resolvedFileUrl,
               fileSize: payload.fileSize || 0,
               mimeType: payload.mimeType || 'application/pdf',
               status: 'Pending',
@@ -1189,17 +1247,25 @@ export class CentreService {
 
     const resolvedCentreId: string = centreId;
 
+    const rawFileUrl = payload.uploadSessionId
+      ? await this.assembleUploadChunks(payload.uploadSessionId)
+      : payload.fileUrl || '';
+
+    if (!rawFileUrl) {
+      throw new Error('fileUrl or uploadSessionId is required');
+    }
+
     // Determine category
     const isDoc = payload.assetCategory === 'DOCUMENT' || payload.mimeType === 'application/pdf';
     const isPhoto = payload.assetCategory === 'PHOTO' || !isDoc;
 
     // Buffer conversion if Base64
     let fileBuffer: Buffer;
-    if (payload.fileUrl.startsWith('data:')) {
-      const base64Data = payload.fileUrl.split(',')[1] || '';
+    if (rawFileUrl.startsWith('data:')) {
+      const base64Data = rawFileUrl.split(',')[1] || '';
       fileBuffer = Buffer.from(base64Data, 'base64');
     } else {
-      fileBuffer = Buffer.from(payload.fileUrl, 'utf-8');
+      fileBuffer = Buffer.from(rawFileUrl, 'utf-8');
     }
 
     // Server-side strict size & mime validation
@@ -1258,7 +1324,10 @@ export class CentreService {
           fieldKey: payload.fieldKey,
           assetCategory: payload.assetCategory,
           fileName: payload.fileName,
-          fileUrl: uploadRes.fileUrl,
+          fileUrl:
+            process.env.VERCEL && uploadRes.storageProvider === 'local'
+              ? rawFileUrl
+              : uploadRes.fileUrl,
           storageProvider: uploadRes.storageProvider,
           storageKey: uploadRes.storageKey,
           mimeType: payload.mimeType,

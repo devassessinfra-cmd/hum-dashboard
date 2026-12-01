@@ -7,7 +7,7 @@
 
 export const UPLOAD_LIMITS = {
   PHOTO_MAX_ORIGINAL_BYTES: 10 * 1024 * 1024, // 10 MB original limit
-  PHOTO_MAX_FINAL_BYTES: 2 * 1024 * 1024,      // 2 MB target compressed limit
+  PHOTO_MAX_FINAL_BYTES: 1.5 * 1024 * 1024,    // 1.5 MB target compressed limit (Vercel-safe)
   DOC_MAX_BYTES: 10 * 1024 * 1024,             // 10 MB document limit
   ALLOWED_PHOTO_EXTENSIONS: ['.jpg', '.jpeg'],
   ALLOWED_PHOTO_MIMES: ['image/jpeg', 'image/jpg'],
@@ -108,9 +108,15 @@ export async function validateAndCompressPhoto(file) {
           }
 
           if (finalBytes > UPLOAD_LIMITS.PHOTO_MAX_FINAL_BYTES) {
+            quality = 0.4;
+            dataUrl = canvas.toDataURL('image/jpeg', quality);
+            finalBytes = getEstimatedBytes(dataUrl);
+          }
+
+          if (finalBytes > UPLOAD_LIMITS.PHOTO_MAX_FINAL_BYTES) {
             resolve({
               success: false,
-              error: `Photo size (${formatBytes(finalBytes)}) exceeds 2 MB even after compression. Please upload a smaller photo.`,
+              error: `Photo size (${formatBytes(finalBytes)}) exceeds 1.5 MB even after compression. Please upload a smaller photo.`,
             });
             return;
           }

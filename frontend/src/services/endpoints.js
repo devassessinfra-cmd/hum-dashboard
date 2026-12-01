@@ -119,6 +119,7 @@ export const ENDPOINTS = {
     MY_CENTRE: '/centre/my-centre',
     DRAFT: '/centre/draft',
     SUBMIT: '/centre/submit',
+    UPLOAD_CHUNK: '/centre/upload-chunk',
     UPLOAD_DOC: '/centre/documents/upload',
     DELETE_DOC: (docId) => `/centre/documents/${docId}`,
     UPLOAD_MEDIA: '/centre/media/upload',

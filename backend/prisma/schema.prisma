@@ -487,6 +487,18 @@ model CentreDocument {
   @@map("oecm_centre_documents")
 }
 
+model CentreUploadChunk {
+  id         String   @id @default(cuid())
+  sessionId  String
+  chunkIndex Int
+  data       String   @db.LongText
+  createdAt  DateTime @default(now())
+
+  @@unique([sessionId, chunkIndex])
+  @@index([sessionId])
+  @@map("oecm_centre_upload_chunks")
+}
+
 model CentreInfrastructure {
   id                             String    @id @default(cuid())
   centreId                       String    @unique
