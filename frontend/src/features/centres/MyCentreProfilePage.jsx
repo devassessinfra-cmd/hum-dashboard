@@ -15,6 +15,7 @@ import {
   Submodule5PowerNetwork,
   Submodule6BankDetails,
   SUBMODULE_KEYS,
+  normalizeCentreType,
 } from './components/profile-submodules';
 
 const SUBMODULE_CONFIG = [
@@ -51,6 +52,7 @@ export default function MyCentreProfilePage() {
     centreCategory: '',
     customCentreCategory: '',
     organizationType: '',
+    centreType: 'TRUST_SOCIETY',
     regionId: '',
     centreAddress: '',
     stateName: '',
@@ -92,78 +94,10 @@ export default function MyCentreProfilePage() {
   // ── Submodule 3: Documents ─────────────────────────────────────────────────
   const [documents, setDocuments] = useState([]);
 
-  // ── Submodule 4: Building & Infrastructure ────────────────────────────────
-  const [infrastructure, setInfrastructure] = useState({
-    totalWashrooms: 4,
-    maleWashrooms: 2,
-    femaleWashrooms: 2,
-    noOfFireExtinguishers: 6,
-    dedicatedServerRoom: true,
-    drinkingWater: true,
-    cctvCoverage: true,
-    pwdAccessible: true,
-    firstAidAvailable: true,
-    emergencyExitsMarked: true,
-  });
+  // ── Submodule 4: Building & Infrastructure (Zero pre-filled dummy data) ─────
+  const [infrastructure, setInfrastructure] = useState({});
 
-  const [buildings, setBuildings] = useState([
-    {
-      buildingName: 'Main Academic Block',
-      buildingOrder: 1,
-      noOfFloors: 1,
-      entryGateCount: 1,
-      exitGateCount: 1,
-      receptionPresent: true,
-      waitingAreaPresent: true,
-      drinkingWaterAvailable: true,
-      liftAvailable: false,
-      noOfLifts: 0,
-      floors: [
-        {
-          floorName: 'Ground Floor',
-          floorOrder: 1,
-          noOfLabs: 1,
-          washroomsAvailable: true,
-          totalWashrooms: 2,
-          maleWashrooms: 1,
-          femaleWashrooms: 1,
-          drinkingWaterAvailable: true,
-          acAvailable: true,
-          sufficientFans: true,
-          fireExtinguisherAvailable: true,
-          cctvCoverage: true,
-          pwdAccessible: true,
-          rampOrLiftAccess: true,
-          pwdWashroomAvailable: true,
-          labs: [
-            {
-              labName: 'Lab 01 - CBT',
-              labOrder: 1,
-              labType: 'Dedicated CBT Lab',
-              totalNodes: 50,
-              examNodes: 40,
-              workingNodes: 48,
-              pwdSuitable: true,
-              adjacentComputerDistanceFt: 2.5,
-              partitionAvailable: true,
-              partitionType: 'Wood',
-              systemOwnership: 'Owned',
-              canFormatSystems: true,
-              canChangeIp: true,
-              canChangeSystemNames: true,
-              internetAvailable: true,
-              upsAvailable: true,
-              cctvAvailable: true,
-              cctvCount: 4,
-              jammerInstallable: true,
-              fireExtinguisherAvailable: true,
-              firstAidAvailable: true,
-            },
-          ],
-        },
-      ],
-    },
-  ]);
+  const [buildings, setBuildings] = useState([]);
 
   // ── Submodule 5: Power Resilience & Network ────────────────────────────────
   const [powerNetwork, setPowerNetwork] = useState({
@@ -241,12 +175,23 @@ export default function MyCentreProfilePage() {
         }
 
         // 1. Basic Info
+        const resolvedCentreType = normalizeCentreType(
+          c.centreType || c.centre_type || c.organizationType
+        );
         setBasicInfo((prev) => ({
           ...prev,
           centreName: c.centreName || '',
           centreCategory: c.centreCategory || 'School',
           customCentreCategory: c.customCentreCategory || '',
-          organizationType: c.organizationType || 'Trust/Society',
+          organizationType:
+            c.organizationType ||
+            (resolvedCentreType === 'PARTNERSHIP_FIRM'
+              ? 'Partnership Firm'
+              : resolvedCentreType === 'PROPRIETORSHIP'
+                ? 'Proprietorship'
+                : 'Trust/Society'),
+          centreType: resolvedCentreType,
+          centre_type: resolvedCentreType,
           regionId: c.regionId || 'NR',
           centreAddress: c.centreAddress || '',
           stateName: c.stateName || 'Delhi',
@@ -393,9 +338,15 @@ export default function MyCentreProfilePage() {
       if (res && res.success) {
         showNotification('Centre profile draft saved to database successfully.');
         setExistingCentre(res.data);
+        if (res.data?.buildings && Array.isArray(res.data.buildings)) {
+          setBuildings(res.data.buildings);
+        }
+        return true;
       }
+      return false;
     } catch (err) {
       showNotification(err.message || 'Failed to save centre draft.', 'error');
+      return false;
     } finally {
       setSaving(false);
     }
@@ -438,18 +389,44 @@ export default function MyCentreProfilePage() {
     }
   };
 
-  // ── Media Photo Upload ────────────────────────────────────────────────────
+  // ── Media Photo Upload & Delete ───────────────────────────────────────────
   const handleUploadMedia = async (mediaData) => {
     try {
       await handleSaveDraft();
       const res = await apiClient.post(ENDPOINTS.CENTRE_PORTAL.UPLOAD_MEDIA, mediaData);
       if (res && res.success) {
-        showNotification(`Photo for ${mediaData.entityId} uploaded successfully.`);
-        setMediaAssets((prev) => [res.data, ...prev]);
+        showNotification(`Media uploaded successfully.`);
+        setMediaAssets((prev) => {
+          if (mediaData.allowMultiple) {
+            return [res.data, ...prev];
+          }
+          const filtered = prev.filter(
+            (m) =>
+              !(
+                m.entityType === mediaData.entityType &&
+                m.entityId === mediaData.entityId &&
+                m.fieldKey === mediaData.fieldKey
+              )
+          );
+          return [res.data, ...filtered];
+        });
+        return res.data;
       }
     } catch (err) {
       showNotification(err.message || 'Failed to upload media.', 'error');
       throw err;
+    }
+  };
+
+  const handleDeleteMedia = async (assetId) => {
+    try {
+      const res = await apiClient.delete(ENDPOINTS.CENTRE_PORTAL.DELETE_MEDIA(assetId));
+      if (res && res.success) {
+        showNotification('Photo removed successfully.');
+        setMediaAssets((prev) => prev.filter((m) => m.id !== assetId));
+      }
+    } catch (err) {
+      showNotification(err.message || 'Failed to remove photo.', 'error');
     }
   };
 
@@ -509,17 +486,57 @@ export default function MyCentreProfilePage() {
     // 2. Mandatory compliance documents check
     const uploadedTypes = new Set(documents.map((d) => d.documentType?.toLowerCase()));
     const missingDocs = [];
+    const currentCentreType = normalizeCentreType(
+      basicInfo.centreType || basicInfo.organizationType
+    );
+
+    // Common mandatory documents
+    if (!uploadedTypes.has('mou')) missingDocs.push('MOU (Rs 500 stamp)');
+    if (!uploadedTypes.has('nda')) missingDocs.push('NDA (Rs 100 stamp)');
+    if (
+      !uploadedTypes.has('registration_certificate') &&
+      !uploadedTypes.has('shop_act') &&
+      !uploadedTypes.has('msme_certificate') &&
+      !uploadedTypes.has('establishment_documents')
+    ) {
+      missingDocs.push('Centre Registration Certificate');
+    }
     if (!uploadedTypes.has('current_electricity_bill') && !uploadedTypes.has('electricity_bill')) {
-      missingDocs.push('Electricity Bill');
+      missingDocs.push('Current Electricity Bill');
     }
-    if (!uploadedTypes.has('cancelled_cheque')) {
-      missingDocs.push('Cancelled Cheque');
-    }
-    if (!uploadedTypes.has('centre_pan')) {
-      missingDocs.push('Centre PAN');
-    }
-    if (!uploadedTypes.has('gst_document') && !uploadedTypes.has('gst_certificate')) {
-      missingDocs.push('GST Document');
+    if (!uploadedTypes.has('notarized_affidavit')) missingDocs.push('Notarized Affidavit');
+    if (!uploadedTypes.has('willingness_letter')) missingDocs.push('Willingness Letter');
+    if (!uploadedTypes.has('signature_authorization')) missingDocs.push('Signature Authorization');
+
+    // Entity-Specific mandatory documents
+    if (currentCentreType === 'TRUST_SOCIETY') {
+      if (
+        !uploadedTypes.has('trust_deed_society_certificate') &&
+        !uploadedTypes.has('trust_deed') &&
+        !uploadedTypes.has('society_certificate') &&
+        !uploadedTypes.has('trust_society_certificate')
+      ) {
+        missingDocs.push('Trust Deed / Society Certificate');
+      }
+      if (!uploadedTypes.has('affiliation_letter')) missingDocs.push('Affiliation Letter');
+      if (!uploadedTypes.has('members_list') && !uploadedTypes.has('trustee_list')) {
+        missingDocs.push('List of Trustees / Members');
+      }
+      if (!uploadedTypes.has('member_kyc')) missingDocs.push('Member KYC / ID Proof');
+      if (!uploadedTypes.has('pan_card') && !uploadedTypes.has('centre_pan')) {
+        missingDocs.push('PAN Card of Trust / Society');
+      }
+    } else if (currentCentreType === 'PARTNERSHIP_FIRM') {
+      if (!uploadedTypes.has('partnership_deed')) missingDocs.push('Registered Partnership Deed');
+      if (!uploadedTypes.has('partner_kyc')) missingDocs.push('Partner KYC / ID Proofs');
+      if (!uploadedTypes.has('affiliation_letter')) missingDocs.push('Affiliation Letter');
+      if (!uploadedTypes.has('pan_card') && !uploadedTypes.has('centre_pan')) {
+        missingDocs.push('PAN Card of the Partnership Firm');
+      }
+    } else if (currentCentreType === 'PROPRIETORSHIP') {
+      if (!uploadedTypes.has('pan_card') && !uploadedTypes.has('proprietor_pan') && !uploadedTypes.has('centre_pan')) {
+        missingDocs.push('PAN Card of the Owner');
+      }
     }
 
     if (missingDocs.length > 0) {
@@ -849,6 +866,7 @@ export default function MyCentreProfilePage() {
         {activeTab === 3 && (
           <Submodule3Documents
             documents={documents}
+            centreType={basicInfo.centreType}
             organizationType={basicInfo.organizationType}
             isReadOnly={isReadOnly}
             reviewStatus={currentReview.status}
@@ -869,12 +887,11 @@ export default function MyCentreProfilePage() {
             isReadOnly={isReadOnly}
             reviewStatus={currentReview.status}
             reworkReason={currentReview.reworkReason}
-            onSaveAndAddBuilding={async () => {
-              await handleSaveDraft();
-              setActiveTab(4);
-            }}
             onUploadDocument={handleUploadDocument}
+            onDeleteDocument={handleDeleteDocument}
+            onViewDocument={handleViewDocument}
             onUploadMedia={handleUploadMedia}
+            onDeleteMedia={handleDeleteMedia}
             documents={documents}
             mediaAssets={mediaAssets}
           />

@@ -1,9 +1,25 @@
 import React, { useState } from 'react';
-import { AlertCircle, CheckCircle2, FileText, Upload, Eye, Trash2, Clock, Check, X, ShieldAlert, Download } from 'lucide-react';
+import {
+  AlertCircle,
+  CheckCircle2,
+  FileText,
+  Upload,
+  Eye,
+  Trash2,
+  Clock,
+  Check,
+  X,
+} from 'lucide-react';
 import { validateDocumentFile, formatBytes } from '@/utils/fileValidation';
+import {
+  CENTRE_TYPES,
+  CENTRE_DOCUMENTS_MATRIX,
+  normalizeCentreType,
+} from './constants';
 
 export function Submodule3Documents({
   documents = [],
+  centreType,
   organizationType = 'Trust',
   isReadOnly = false,
   reviewStatus = 'NOT_STARTED',
@@ -16,52 +32,54 @@ export function Submodule3Documents({
   const isRework = reviewStatus === 'REWORK_REQUIRED';
   const isVerified = reviewStatus === 'VERIFIED';
 
+  // Selected Centre Type: driven dynamically from Submodule 1 ("Centre Type / Legal Entity" dropdown)
+  const selectedType = normalizeCentreType(centreType || organizationType);
   const [localError, setLocalError] = useState(null);
 
-  // Generate document checklist based on organizationType (FRD Sec. 8)
-  const getDocChecklist = () => {
-    const currentYear = new Date().getFullYear();
-    const baseDocs = [
-      { key: 'centre_pan', label: 'Centre / Legal Entity PAN Card', mandatory: true, hint: 'Clear scanned PDF of Entity or Proprietor PAN' },
-      { key: 'gst_certificate', label: 'GST Certificate or Non-GST Declaration', mandatory: true, hint: 'Form GST REG-06 or official Non-GST declaration letter' },
-      { key: 'registration_certificate', label: 'Centre Registration Certificate / Establishment Documents / Shop Act / MSME Certificate', mandatory: true, hint: 'Incorporation, Trust, Society, or Academic registration proof' },
-      { key: 'current_electricity_bill', label: 'Current Electricity Bill (Last 2 Months)', mandatory: true, hint: 'Utility power bill showing venue address and sanctioned load' },
-      { key: 'mou', label: `MOU - 500 Stamp (${currentYear}-${currentYear + 1})`, mandatory: true, hint: 'Notarized Master Service Agreement on ₹500 non-judicial stamp paper' },
-      { key: 'nda', label: 'NDA-100 Stamp', mandatory: true, hint: 'Examination confidentiality undertaking on ₹100 stamp paper' },
-      { key: 'notarized_affidavit', label: 'Notarized Affidavit', mandatory: true, hint: 'Stamp paper affidavit regarding examination integrity & infrastructure declaration' },
-      { key: 'willingness_letter', label: 'Willingness Letter on Centre Letterhead', mandatory: true, hint: 'Signed & stamped willingness undertaking on official letterhead' },
-      { key: 'cancelled_cheque', label: 'Cancelled Cheque', mandatory: true, hint: 'Original cancelled cheque showing Account Name, Account Number and IFSC' },
-      { key: 'bank_passbook', label: 'Bank Passbook', mandatory: true, hint: 'Attested bank passbook showing active transaction history' },
-      { key: 'rent_agreement', label: 'Rent Agreement in English', mandatory: false, hint: 'Registered lease deed / rent agreement in English (if premises are rented/leased)' },
-    ];
+  // Generate dynamic checklist: Common 8 Legal Docs + Entity Specific Docs
+  const commonDocs = CENTRE_DOCUMENTS_MATRIX.COMMON || [];
+  const specificDocs = CENTRE_DOCUMENTS_MATRIX[selectedType] || [];
+  const checklist = [...commonDocs, ...specificDocs];
 
-    const conditionalDocs = [];
-    if (organizationType === 'Trust' || organizationType === 'Society' || organizationType === 'Trust/Society') {
-      conditionalDocs.push(
-        { key: 'trust_deed', label: 'Registered Trust Deed / Society Registration Certificate', mandatory: true, hint: 'Complete Trust Deed / Society Certificate certified by Sub-Registrar' },
-        { key: 'trustee_list', label: 'Certified List of Trustees / Governing Body Member List', mandatory: true, hint: 'Current Board of Trustees / Governing Body with contact details' },
-        { key: 'tax_exemption_12a_80g', label: '12A / 80G Tax Exemption Certificate', mandatory: false, hint: 'Income Tax 12A/80G order (if applicable)' }
-      );
-    } else if (organizationType === 'Partnership' || organizationType === 'Partnership Firm') {
-      conditionalDocs.push(
-        { key: 'partnership_deed', label: 'Registered Partnership Deed', mandatory: true, hint: 'Partnership agreement registered with Registrar of Firms' },
-        { key: 'partner_kyc', label: 'Partner List & Authorization', mandatory: true, hint: 'Certified partner list signed by all partners' }
-      );
-    } else if (organizationType === 'Proprietorship') {
-      conditionalDocs.push(
-        { key: 'proprietor_pan', label: 'Proprietor Personal PAN Card', mandatory: true, hint: 'Personal tax PAN of Sole Proprietor' },
-        { key: 'udyam_shop_est', label: 'Shop Act / Trade License / MSME Certificate', mandatory: true, hint: 'MSME Udyam Certificate or Municipal Trade License' }
-      );
-    }
-
-    return [...baseDocs, ...conditionalDocs];
+  // Helper to match uploaded documents with checklist items (including legacy aliases)
+  const findUploadedDoc = (itemKey) => {
+    const ik = itemKey.toLowerCase();
+    return documents.find((d) => {
+      const dt = d.documentType?.toLowerCase();
+      if (dt === ik) return true;
+      if (ik === 'electricity_bill' && dt === 'current_electricity_bill') return true;
+      if (ik === 'current_electricity_bill' && dt === 'electricity_bill') return true;
+      if (
+        ik === 'registration_certificate' &&
+        (dt === 'shop_act' || dt === 'msme_certificate' || dt === 'establishment_documents' || dt === 'gst_certificate' || dt === 'gst_document')
+      ) {
+        return true;
+      }
+      if (
+        ik === 'trust_deed_society_certificate' &&
+        (dt === 'trust_deed' || dt === 'society_certificate' || dt === 'trust_society_certificate')
+      ) {
+        return true;
+      }
+      if (ik === 'members_list' && (dt === 'trustee_list' || dt === 'trustees_list')) {
+        return true;
+      }
+      if (ik === 'pan_card' && (dt === 'centre_pan' || dt === 'proprietor_pan')) {
+        return true;
+      }
+      return false;
+    });
   };
-
-  const checklist = getDocChecklist();
 
   const handleFileChange = async (item, file) => {
     if (!file) return;
     setLocalError(null);
+
+    // PDF format requirement validation
+    if (file.type && file.type !== 'application/pdf') {
+      setLocalError(`[${item.label}] Only PDF format is accepted. Please upload a valid .pdf file.`);
+      return;
+    }
 
     const validation = await validateDocumentFile(file);
     if (!validation.success) {
@@ -77,13 +95,24 @@ export function Submodule3Documents({
           fileName: validation.fileName,
           fileUrl: validation.fileUrl,
           fileSize: validation.finalSizeBytes,
-          mimeType: validation.mimeType,
+          mimeType: 'application/pdf',
+          centreType: selectedType,
         });
       } catch (err) {
         setLocalError(err.message || 'Failed to upload document.');
       }
     }
   };
+
+  // Calculate uploaded count for current checklist
+  const uploadedCount = checklist.filter((item) => Boolean(findUploadedDoc(item.key))).length;
+  const mandatoryCount = checklist.filter((item) => item.mandatory).length;
+  const uploadedMandatoryCount = checklist.filter(
+    (item) => item.mandatory && Boolean(findUploadedDoc(item.key))
+  ).length;
+
+  const currentTypeMeta =
+    CENTRE_TYPES.find((t) => t.value === selectedType) || CENTRE_TYPES[0];
 
   return (
     <div className="submodule-content" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -107,7 +136,8 @@ export function Submodule3Documents({
               Rework Required for Compliance Documents
             </div>
             <div style={{ fontSize: '0.875rem', lineHeight: 1.5 }}>
-              {reworkReason || 'One or more mandatory compliance documents have been rejected or require re-upload.'}
+              {reworkReason ||
+                'One or more mandatory compliance documents have been rejected or require re-upload.'}
             </div>
           </div>
         </div>
@@ -148,9 +178,18 @@ export function Submodule3Documents({
         </div>
       )}
 
-      {/* ── Document Checklist Table ── */}
+      {/* ── Dynamic Document Dossier (Driven by Submodule 1 Legal Entity) ── */}
       <div className="card" style={{ padding: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 18 }}>
+        <div
+          style={{
+            display: 'flex',
+            justifyContent: 'space-between',
+            alignItems: 'center',
+            flexWrap: 'wrap',
+            gap: 12,
+            marginBottom: 18,
+          }}
+        >
           <div>
             <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
               <FileText size={20} color="var(--color-primary, #2563eb)" />
@@ -159,13 +198,40 @@ export function Submodule3Documents({
               </h3>
             </div>
             <p style={{ margin: '4px 0 0', fontSize: '0.8125rem', color: 'var(--text-secondary, #64748b)' }}>
-              Checklist tailored for <strong>{organizationType}</strong>. All files must be in PDF format (Max 10 MB).
+              Showing <strong>8 Common Legal Documents</strong> + <strong>{specificDocs.length} Entity-Specific Documents</strong> for{' '}
+              <strong style={{ color: 'var(--color-primary, #2563eb)' }}>{currentTypeMeta.label}</strong> (as configured in Basic Information). All files must be in <strong>PDF format</strong> (Max 10 MB).
             </p>
           </div>
 
-          <div style={{ display: 'flex', gap: 8 }}>
-            <span className="badge badge-subtle" style={{ fontSize: '0.75rem' }}>
-              Uploaded: {documents.length} / {checklist.length}
+          <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+            <span
+              className="badge"
+              style={{
+                fontSize: '0.75rem',
+                fontWeight: 600,
+                padding: '5px 10px',
+                background: '#eff6ff',
+                color: '#1d4ed8',
+                border: '1px solid #bfdbfe',
+              }}
+            >
+              Entity: {currentTypeMeta.label}
+            </span>
+            <span
+              className="badge"
+              style={{
+                fontSize: '0.75rem',
+                background: uploadedMandatoryCount === mandatoryCount ? '#f0fdf4' : '#fffbeb',
+                color: uploadedMandatoryCount === mandatoryCount ? '#16a34a' : '#d97706',
+                border: uploadedMandatoryCount === mandatoryCount ? '1px solid #bbf7d0' : '1px solid #fde68a',
+                padding: '5px 10px',
+                fontWeight: 600,
+              }}
+            >
+              Mandatory: {uploadedMandatoryCount} / {mandatoryCount}
+            </span>
+            <span className="badge badge-subtle" style={{ fontSize: '0.75rem', padding: '5px 10px' }}>
+              Total: {uploadedCount} / {checklist.length} Uploaded
             </span>
           </div>
         </div>
@@ -174,28 +240,16 @@ export function Submodule3Documents({
           <table className="table" style={{ width: '100%' }}>
             <thead>
               <tr>
-                <th style={{ width: '35%' }}>Document Name & Description</th>
+                <th style={{ width: '45%' }}>Document Name & Description</th>
                 <th style={{ width: '15%' }}>Requirement</th>
-                <th style={{ width: '18%' }}>Audit Status</th>
-                <th style={{ width: '20%' }}>Upload / Replace</th>
-                <th style={{ width: '12%', textAlign: 'right' }}>Actions</th>
+                <th style={{ width: '16%' }}>Audit Status</th>
+                <th style={{ width: '16%' }}>Upload / Replace</th>
+                <th style={{ width: '8%', textAlign: 'right' }}>Actions</th>
               </tr>
             </thead>
             <tbody>
               {checklist.map((item) => {
-                const uploaded = documents.find((d) => {
-                  const dt = d.documentType?.toLowerCase();
-                  const ik = item.key.toLowerCase();
-                  if (dt === ik) return true;
-                  if (ik === 'gst_certificate' && dt === 'gst_document') return true;
-                  if (ik === 'gst_document' && dt === 'gst_certificate') return true;
-                  if (ik === 'current_electricity_bill' && dt === 'electricity_bill') return true;
-                  if (ik === 'electricity_bill' && dt === 'current_electricity_bill') return true;
-                  if (ik === 'trust_deed' && dt === 'trust_society_certificate') return true;
-                  if (ik === 'society_certificate' && dt === 'trust_society_certificate') return true;
-                  if (ik === 'trust_society_certificate' && (dt === 'trust_deed' || dt === 'society_certificate')) return true;
-                  return false;
-                });
+                const uploaded = findUploadedDoc(item.key);
                 const isUploadingThis = uploadingDocType === item.key;
                 const isDocVerified = uploaded?.status === 'Verified' || uploaded?.status === 'VERIFIED';
                 const isDocRejected = uploaded?.status === 'Rejected' || uploaded?.status === 'REWORK_REQUIRED';
@@ -222,8 +276,8 @@ export function Submodule3Documents({
                           Mandatory *
                         </span>
                       ) : (
-                        <span style={{ color: 'var(--text-muted)', fontSize: '0.8125rem' }}>
-                          Conditional / Optional
+                        <span style={{ color: 'var(--text-muted, #94a3b8)', fontSize: '0.8125rem' }}>
+                          Optional (if rented)
                         </span>
                       )}
                     </td>
@@ -245,7 +299,7 @@ export function Submodule3Documents({
                         <span className="badge badge-subtle">Pending Upload</span>
                       )}
                       {uploaded?.rejectionReason && (
-                        <div style={{ fontSize: '0.72rem', color: 'var(--color-danger)', marginTop: 4 }}>
+                        <div style={{ fontSize: '0.72rem', color: 'var(--color-danger, #dc2626)', marginTop: 4 }}>
                           Reason: {uploaded.rejectionReason}
                         </div>
                       )}

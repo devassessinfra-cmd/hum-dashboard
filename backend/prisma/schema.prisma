@@ -308,14 +308,14 @@ model CentreBuilding {
   centre                 Centre        @relation(fields: [centreId], references: [id], onDelete: Cascade)
   buildingOrder          Int           @default(1)
   buildingName           String
-  noOfFloors             Int           @default(1)
-  entryGateCount         Int           @default(1)
-  exitGateCount          Int           @default(1)
-  receptionPresent       Boolean       @default(false)
-  waitingAreaPresent     Boolean       @default(false)
-  drinkingWaterAvailable Boolean       @default(false)
-  liftAvailable          Boolean       @default(false)
-  noOfLifts              Int           @default(0)
+  noOfFloors             Int?
+  entryGateCount         Int?
+  exitGateCount          Int?
+  receptionPresent       Boolean?
+  waitingAreaPresent     Boolean?
+  drinkingWaterAvailable Boolean?
+  liftAvailable          Boolean?
+  noOfLifts              Int?
   status                 String        @default("Draft") // Draft, Submitted, Verified, ReworkRequired
   reworkReason           String?       @db.Text
   createdAt              DateTime      @default(now())
@@ -337,19 +337,19 @@ model CentreFloor {
   centre                    Centre         @relation(fields: [centreId], references: [id], onDelete: Cascade)
   floorOrder                Int            @default(1)
   floorName                 String
-  noOfLabs                  Int            @default(1)
-  washroomsAvailable        Boolean        @default(false)
-  totalWashrooms            Int            @default(0)
-  maleWashrooms             Int            @default(0)
-  femaleWashrooms           Int            @default(0)
-  drinkingWaterAvailable    Boolean        @default(false)
-  acAvailable               Boolean        @default(false)
-  sufficientFans            Boolean        @default(false)
-  fireExtinguisherAvailable Boolean        @default(false)
-  cctvCoverage              Boolean        @default(false)
-  pwdAccessible             Boolean        @default(false)
-  rampOrLiftAccess          Boolean        @default(false)
-  pwdWashroomAvailable      Boolean        @default(false)
+  noOfLabs                  Int?
+  washroomsAvailable        Boolean?
+  totalWashrooms            Int?
+  maleWashrooms             Int?
+  femaleWashrooms           Int?
+  drinkingWaterAvailable    Boolean?
+  acAvailable               Boolean?
+  sufficientFans            Boolean?
+  fireExtinguisherAvailable Boolean?
+  cctvCoverage              Boolean?
+  pwdAccessible             Boolean?
+  rampOrLiftAccess          Boolean?
+  pwdWashroomAvailable      Boolean?
   status                    String         @default("Draft") // Draft, Submitted, Verified, ReworkRequired
   reworkReason              String?        @db.Text
   createdAt                 DateTime       @default(now())
@@ -372,41 +372,41 @@ model CentreLab {
   centre                     Centre         @relation(fields: [centreId], references: [id], onDelete: Cascade)
   labOrder                   Int            @default(1)
   labName                    String
-  labType                    String         @default("Dedicated CBT Lab")
+  labType                    String?
   customLabType              String?
-  totalNodes                 Int            @default(0)
-  examNodes                  Int            @default(0)
-  workingNodes               Int            @default(0)
-  pwdSuitable                Boolean        @default(false)
+  totalNodes                 Int?
+  examNodes                  Int?
+  workingNodes               Int?
+  pwdSuitable                Boolean?
   adjacentComputerDistanceFt Float?
-  partitionAvailable         Boolean        @default(false)
+  partitionAvailable         Boolean?
   partitionType              String?
-  systemOwnership            String         @default("Owned") // Owned, Leased, Rented
+  systemOwnership            String?
   systemOwnershipRemarks     String?        @db.Text
-  renovationPlanned          Boolean        @default(false)
+  renovationPlanned          Boolean?
   renovationStartDate        DateTime?
   renovationEndDate          DateTime?
   renovationRemarks          String?        @db.Text
-  canFormatSystems           Boolean        @default(false)
-  canChangeIp                Boolean        @default(false)
-  canChangeSystemNames       Boolean        @default(false)
-  internetAvailable          Boolean        @default(false)
-  upsAvailable               Boolean        @default(false)
+  canFormatSystems           Boolean?
+  canChangeIp                Boolean?
+  canChangeSystemNames       Boolean?
+  internetAvailable          Boolean?
+  upsAvailable               Boolean?
   upsCapacityKva             Float?
-  printerAvailable           Boolean        @default(false)
-  biometricAvailable         Boolean        @default(false)
-  cctvAvailable              Boolean        @default(false)
-  cctvCount                  Int            @default(0)
-  jammerInstallable          Boolean        @default(false)
+  printerAvailable           Boolean?
+  biometricAvailable         Boolean?
+  cctvAvailable              Boolean?
+  cctvCount                  Int?
+  jammerInstallable          Boolean?
   seatingType                String?
-  candidateDeskAvailable     Boolean        @default(false)
-  candidateChairAvailable    Boolean        @default(false)
-  invigilatorSeatAvailable   Boolean        @default(false)
-  whiteboardAvailable        Boolean        @default(false)
-  fireExtinguisherAvailable  Boolean        @default(false)
-  emergencyExitAvailable     Boolean        @default(false)
-  emergencySignageAvailable  Boolean        @default(false)
-  firstAidAvailable          Boolean        @default(false)
+  candidateDeskAvailable     Boolean?
+  candidateChairAvailable    Boolean?
+  invigilatorSeatAvailable   Boolean?
+  whiteboardAvailable        Boolean?
+  fireExtinguisherAvailable  Boolean?
+  emergencyExitAvailable     Boolean?
+  emergencySignageAvailable  Boolean?
+  firstAidAvailable          Boolean?
   status                     String         @default("Draft") // Draft, Submitted, Verified, ReworkRequired
   reworkReason               String?        @db.Text
   createdAt                  DateTime       @default(now())
@@ -503,22 +503,22 @@ model CentreInfrastructure {
   jammerAvailable                Boolean   @default(false)
   phFriendly                     Boolean   @default(false)
   phCandidateCount               Int?
-  elevatorAvailable              Boolean   @default(false)
-  wheelchairAvailable            Boolean   @default(false)
+  elevatorAvailable              Boolean?
+  wheelchairAvailable            Boolean?
 
   // Building & Facilities (Step 4)
-  noOfFloors                     Int       @default(1)
+  noOfFloors                     Int?
   buildingType                   String?
   specifiedBuildingType          String?
-  noOfLifts                      Int       @default(0)
-  noOfEntryGates                 Int       @default(1)
-  noOfExitGates                  Int       @default(1)
+  noOfLifts                      Int?
+  noOfEntryGates                 Int?
+  noOfExitGates                  Int?
   buildingNameWing               String?
   floorBuildingDetails           String?   @db.Text
-  washroomsEachFloor             Int       @default(1)
-  maleWashroomsEachFloor         Int       @default(1)
-  femaleWashroomsEachFloor       Int       @default(1)
-  noOfCctvCameras                Int       @default(0)
+  washroomsEachFloor             Int?
+  maleWashroomsEachFloor         Int?
+  femaleWashroomsEachFloor       Int?
+  noOfCctvCameras                Int?
   cctvAreas                      Json?
   drinkingWaterArea              String?
   parkingAvailable               Boolean   @default(false)
@@ -532,14 +532,16 @@ model CentreInfrastructure {
   acAvailable                    Boolean   @default(false)
   lockerFacility                 Boolean   @default(false)
   separateEntryExit              Boolean   @default(false)
-  suitablePwd                    Boolean   @default(false)
-  rampFacility                   Boolean   @default(false)
-  railingSupport                 Boolean   @default(false)
+  suitablePwd                    Boolean?
+  rampFacility                   Boolean?
+  railingSupport                 Boolean?
   cctvLobby                      Boolean   @default(false)
-  serverRoomAvailable            Boolean   @default(false)
-  acInServerRoom                 Boolean   @default(false)
-  serverRoomUpsNetwork           Boolean   @default(false)
-  dedicatedServerRoom            Boolean   @default(false)
+  serverRoomAvailable            Boolean?
+  acInServerRoom                 Boolean?
+  serverRoomUpsNetwork           Boolean?
+  dedicatedServerRoom            Boolean?
+  serverRoomCctvAvailable        Boolean?
+  serverRoomCctvCount            Int?
 
   // Extended Power & Generators (Step 5)
   electricityProvider            String?
@@ -583,20 +585,22 @@ model CentreInfrastructure {
   lanType                        String?
 
   // Safety & Security & Medical (Step 6)
-  noOfFireExtinguishers          Int       @default(0)
+  noOfFireExtinguishers          Int?
   fireSafetyClearanceDate        DateTime?
   fireExtinguisherRefillDate     DateTime?
-  firstAidKit                    Boolean   @default(false)
-  fireExtinguisherEachFloor      Boolean   @default(false)
-  fireEmergencyAccessible        Boolean   @default(false)
-  assemblyArea                   Boolean   @default(false)
-  safetySignage                  Boolean   @default(false)
-  safeArea                       Boolean   @default(false)
-  safeLateHours                  Boolean   @default(false)
-  adequateHygiene                Boolean   @default(false)
-  insuranceCoverage              Boolean   @default(false)
-  medicalFacilityNearby          Boolean   @default(false)
+  firstAidKit                    Boolean?
+  fireExtinguisherEachFloor      Boolean?
+  fireEmergencyAccessible        Boolean?
+  emergencyExitSignage           Boolean?
+  assemblyArea                   Boolean?
+  safetySignage                  Boolean?
+  safeArea                       Boolean?
+  safeLateHours                  Boolean?
+  adequateHygiene                Boolean?
+  insuranceCoverage              Boolean?
+  medicalFacilityNearby          Boolean?
   nearestHospitalDistanceKm      Float?
+  nearestMedicalFacilityName     String?
   doctorOnCall                   Boolean   @default(false)
   ambulanceContactNumber         String?
   reworkRemarks                  Json?

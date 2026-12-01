@@ -73,6 +73,21 @@ export class CentreController {
     }
   }
 
+  static async deleteMediaAsset(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const assetId = req.params.assetId as string;
+      const result = await CentreService.deleteMediaAsset(
+        req.user!.userId,
+        req.user!.role,
+        assetId
+      );
+      sendSuccess(res, result, 200, { message: 'Media asset removed successfully' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Failed to delete media asset';
+      sendError(res, 400, 'MEDIA_DELETE_FAILED', msg);
+    }
+  }
+
   static async getDocumentDownload(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const docId = req.params.docId as string;
