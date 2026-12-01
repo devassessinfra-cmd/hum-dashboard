@@ -27,26 +27,32 @@ export function Submodule1BasicInfo({
         [field]: value,
       };
       if (field === 'organizationType' || field === 'centreType') {
-        const norm = normalizeCentreType(value);
-        next.centreType = norm;
-        next.centre_type = norm;
-        next.organizationType =
-          norm === 'PARTNERSHIP_FIRM'
-            ? 'Partnership Firm'
-            : norm === 'PROPRIETORSHIP'
-            ? 'Proprietorship'
-            : 'Trust/Society';
+        if (!value) {
+          next.centreType = '';
+          next.centre_type = '';
+          next.organizationType = '';
+        } else {
+          const norm = normalizeCentreType(value);
+          next.centreType = norm;
+          next.centre_type = norm;
+          next.organizationType =
+            norm === 'PARTNERSHIP_FIRM'
+              ? 'Partnership Firm'
+              : norm === 'PROPRIETORSHIP'
+              ? 'Proprietorship'
+              : 'Trust/Society';
+        }
       }
       return next;
     });
   };
 
   const handleCapacityChange = (field, value) => {
-    const num = Math.max(0, parseInt(value, 10) || 0);
+    const val = value === '' ? '' : Math.max(0, parseInt(value, 10) || 0);
     setBasicInfo((prev) => {
-      const next = { ...prev, [field]: num };
+      const next = { ...prev, [field]: val };
       if (field === 'actualNodes') {
-        next.totalNodes = num;
+        next.totalNodes = val;
       }
       return next;
     });
@@ -138,10 +144,11 @@ export function Submodule1BasicInfo({
             <select
               id="centreCategory"
               className="form-control"
-              value={basicInfo.centreCategory || 'College'}
+              value={basicInfo.centreCategory || ''}
               onChange={(e) => handleChange('centreCategory', e.target.value)}
               disabled={isReadOnly}
             >
+              <option value="">Select Centre Category</option>
               {CENTRE_CATEGORIES.map((cat) => (
                 <option key={cat} value={cat}>{cat}</option>
               ))}
@@ -174,10 +181,15 @@ export function Submodule1BasicInfo({
               id="organizationType"
               name="organizationType"
               className={`form-control ${validationErrors.organizationType || validationErrors.centreType ? 'is-invalid' : ''}`}
-              value={normalizeCentreType(basicInfo.centreType || basicInfo.organizationType)}
+              value={
+                basicInfo.centreType || basicInfo.organizationType
+                  ? normalizeCentreType(basicInfo.centreType || basicInfo.organizationType)
+                  : ''
+              }
               onChange={(e) => handleChange('organizationType', e.target.value)}
               disabled={isReadOnly}
             >
+              <option value="">Select Legal Entity Type</option>
               {CENTRE_TYPES.map((type) => (
                 <option key={type.value} value={type.value}>
                   {type.label}
@@ -198,10 +210,11 @@ export function Submodule1BasicInfo({
             <select
               id="regionId"
               className="form-control"
-              value={basicInfo.regionId || 'NR'}
+              value={basicInfo.regionId || ''}
               onChange={(e) => handleChange('regionId', e.target.value)}
               disabled={isReadOnly}
             >
+              <option value="">Select Region</option>
               {REGIONS.map((r) => (
                 <option key={r} value={r}>{REGION_LABELS[r] || r}</option>
               ))}
@@ -243,10 +256,11 @@ export function Submodule1BasicInfo({
             <select
               id="stateName"
               className="form-control"
-              value={basicInfo.stateName || 'Delhi'}
+              value={basicInfo.stateName || ''}
               onChange={(e) => handleChange('stateName', e.target.value)}
               disabled={isReadOnly}
             >
+              <option value="">Select State</option>
               {INDIAN_STATES.map((s) => (
                 <option key={s} value={s}>{s}</option>
               ))}
@@ -464,7 +478,8 @@ export function Submodule1BasicInfo({
               type="number"
               min={1}
               className="form-control"
-              value={basicInfo.actualNodes ?? basicInfo.totalNodes ?? 100}
+              placeholder="e.g. 100"
+              value={basicInfo.actualNodes ?? basicInfo.totalNodes ?? ''}
               onChange={(e) => handleCapacityChange('actualNodes', e.target.value)}
               disabled={isReadOnly}
               required
@@ -487,7 +502,8 @@ export function Submodule1BasicInfo({
                   ? 'is-invalid'
                   : ''
               }`}
-              value={basicInfo.examNodes ?? 80}
+              placeholder="e.g. 80"
+              value={basicInfo.examNodes ?? ''}
               onChange={(e) => handleCapacityChange('examNodes', e.target.value)}
               disabled={isReadOnly}
               required
@@ -520,7 +536,7 @@ export function Submodule1BasicInfo({
                 <input
                   type="radio"
                   name="prevExam"
-                  checked={Boolean(basicInfo.previousExamConducted)}
+                  checked={basicInfo.previousExamConducted === true}
                   onChange={() => handleChange('previousExamConducted', true)}
                   disabled={isReadOnly}
                 />
@@ -530,7 +546,7 @@ export function Submodule1BasicInfo({
                 <input
                   type="radio"
                   name="prevExam"
-                  checked={!basicInfo.previousExamConducted}
+                  checked={basicInfo.previousExamConducted === false}
                   onChange={() => handleChange('previousExamConducted', false)}
                   disabled={isReadOnly}
                 />
@@ -722,7 +738,7 @@ export function Submodule1BasicInfo({
                 <input
                   type="radio"
                   name="signBoardsAvailable"
-                  checked={Boolean(basicInfo.signBoardsAvailable ?? basicInfo.signBoards ?? true)}
+                  checked={(basicInfo.signBoardsAvailable ?? basicInfo.signBoards) === true}
                   onChange={() => {
                     handleChange('signBoardsAvailable', true);
                     handleChange('signBoards', true);
@@ -735,7 +751,7 @@ export function Submodule1BasicInfo({
                 <input
                   type="radio"
                   name="signBoardsAvailable"
-                  checked={!(basicInfo.signBoardsAvailable ?? basicInfo.signBoards ?? true)}
+                  checked={(basicInfo.signBoardsAvailable ?? basicInfo.signBoards) === false}
                   onChange={() => {
                     handleChange('signBoardsAvailable', false);
                     handleChange('signBoards', false);
@@ -769,7 +785,7 @@ export function Submodule1BasicInfo({
                 <input
                   type="radio"
                   name="hotelsNearby"
-                  checked={Boolean(basicInfo.hotelsNearby)}
+                  checked={basicInfo.hotelsNearby === true}
                   onChange={() => handleChange('hotelsNearby', true)}
                   disabled={isReadOnly}
                 />
@@ -779,7 +795,7 @@ export function Submodule1BasicInfo({
                 <input
                   type="radio"
                   name="hotelsNearby"
-                  checked={!basicInfo.hotelsNearby}
+                  checked={basicInfo.hotelsNearby === false}
                   onChange={() => {
                     handleChange('hotelsNearby', false);
                     handleChange('nearestHotelDistanceKm', null);
@@ -825,7 +841,7 @@ export function Submodule1BasicInfo({
                 <input
                   type="radio"
                   name="canteenAvailable"
-                  checked={Boolean(basicInfo.canteenAvailable ?? basicInfo.canteenArrangement)}
+                  checked={(basicInfo.canteenAvailable ?? basicInfo.canteenArrangement) === true}
                   onChange={() => {
                     handleChange('canteenAvailable', true);
                     handleChange('canteenArrangement', true);
@@ -838,7 +854,7 @@ export function Submodule1BasicInfo({
                 <input
                   type="radio"
                   name="canteenAvailable"
-                  checked={!(basicInfo.canteenAvailable ?? basicInfo.canteenArrangement)}
+                  checked={(basicInfo.canteenAvailable ?? basicInfo.canteenArrangement) === false}
                   onChange={() => {
                     handleChange('canteenAvailable', false);
                     handleChange('canteenArrangement', false);
@@ -851,7 +867,7 @@ export function Submodule1BasicInfo({
           </div>
 
           {/* When Canteen Available == YES: Show 3 fields ONLY */}
-          {Boolean(basicInfo.canteenAvailable ?? basicInfo.canteenArrangement) ? (
+          {(basicInfo.canteenAvailable ?? basicInfo.canteenArrangement) === true && (
             <>
               {/* Canteen Food for Staff / Coordinators / Observers */}
               <div className="form-group">
@@ -861,7 +877,7 @@ export function Submodule1BasicInfo({
                     <input
                       type="radio"
                       name="canteenFoodForStaff"
-                      checked={Boolean(basicInfo.canteenFoodForStaff)}
+                      checked={basicInfo.canteenFoodForStaff === true}
                       onChange={() => handleChange('canteenFoodForStaff', true)}
                       disabled={isReadOnly}
                     />
@@ -871,7 +887,7 @@ export function Submodule1BasicInfo({
                     <input
                       type="radio"
                       name="canteenFoodForStaff"
-                      checked={!basicInfo.canteenFoodForStaff}
+                      checked={basicInfo.canteenFoodForStaff === false}
                       onChange={() => handleChange('canteenFoodForStaff', false)}
                       disabled={isReadOnly}
                     />
@@ -888,7 +904,7 @@ export function Submodule1BasicInfo({
                     <input
                       type="radio"
                       name="foodForTestingDays"
-                      checked={Boolean(basicInfo.foodForTestingDays)}
+                      checked={basicInfo.foodForTestingDays === true}
                       onChange={() => handleChange('foodForTestingDays', true)}
                       disabled={isReadOnly}
                     />
@@ -898,7 +914,7 @@ export function Submodule1BasicInfo({
                     <input
                       type="radio"
                       name="foodForTestingDays"
-                      checked={!basicInfo.foodForTestingDays}
+                      checked={basicInfo.foodForTestingDays === false}
                       onChange={() => handleChange('foodForTestingDays', false)}
                       disabled={isReadOnly}
                     />
@@ -915,7 +931,7 @@ export function Submodule1BasicInfo({
                     <input
                       type="radio"
                       name="foodForMockDays"
-                      checked={Boolean(basicInfo.foodForMockDays)}
+                      checked={basicInfo.foodForMockDays === true}
                       onChange={() => handleChange('foodForMockDays', true)}
                       disabled={isReadOnly}
                     />
@@ -925,7 +941,7 @@ export function Submodule1BasicInfo({
                     <input
                       type="radio"
                       name="foodForMockDays"
-                      checked={!basicInfo.foodForMockDays}
+                      checked={basicInfo.foodForMockDays === false}
                       onChange={() => handleChange('foodForMockDays', false)}
                       disabled={isReadOnly}
                     />
@@ -934,8 +950,10 @@ export function Submodule1BasicInfo({
                 </div>
               </div>
             </>
-          ) : (
-            /* When Canteen Available == NO: Show Outside Food Question */
+          )}
+
+          {/* When Canteen Available == NO: Show Outside Food Question */}
+          {(basicInfo.canteenAvailable ?? basicInfo.canteenArrangement) === false && (
             <div className="form-group" style={{ gridColumn: '1 / -1' }}>
               <label className="form-label">
                 If Canteen Is Not Available, Can Outside Food Arrangements Be Made?
@@ -945,7 +963,7 @@ export function Submodule1BasicInfo({
                   <input
                     type="radio"
                     name="outsideFoodPossible"
-                    checked={Boolean(basicInfo.outsideFoodPossible)}
+                    checked={basicInfo.outsideFoodPossible === true}
                     onChange={() => handleChange('outsideFoodPossible', true)}
                     disabled={isReadOnly}
                   />
@@ -955,7 +973,7 @@ export function Submodule1BasicInfo({
                   <input
                     type="radio"
                     name="outsideFoodPossible"
-                    checked={!basicInfo.outsideFoodPossible}
+                    checked={basicInfo.outsideFoodPossible === false}
                     onChange={() => {
                       handleChange('outsideFoodPossible', false);
                       handleChange('outsideFoodDetails', '');

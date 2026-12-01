@@ -47,13 +47,13 @@ export default function MyCentreProfilePage() {
   const [uploadingBankProof, setUploadingBankProof] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
 
-  // ── Submodule 1: Basic Information ──────────────────────────────────────────
+  // ── Submodule 1: Basic Information (Zero pre-filled dummy data) ───────────
   const [basicInfo, setBasicInfo] = useState({
     centreName: '',
     centreCategory: '',
     customCentreCategory: '',
     organizationType: '',
-    centreType: 'TRUST_SOCIETY',
+    centreType: '',
     regionId: '',
     centreAddress: '',
     stateName: '',
@@ -72,15 +72,15 @@ export default function MyCentreProfilePage() {
     actualNodes: '',
     examNodes: '',
     totalNodes: '',
-    previousExamConducted: false,
+    previousExamConducted: null,
     previousEduExam: '',
     busStandDistanceKm: '',
     busStandName: '',
     railwayStationDistanceKm: '',
     railwayStationName: '',
     mainRoadDistanceKm: '',
-    signBoardsAvailable: true,
-    canteenArrangement: true,
+    signBoardsAvailable: null,
+    canteenArrangement: null,
     canteenRemarks: '',
   });
 
@@ -146,13 +146,12 @@ export default function MyCentreProfilePage() {
         }
 
         // 1. Basic Info
-        const resolvedCentreType = normalizeCentreType(
-          c.centreType || c.centre_type || c.organizationType
-        );
+        const rawOrgOrType = c.centreType || c.centre_type || c.organizationType;
+        const resolvedCentreType = rawOrgOrType ? normalizeCentreType(rawOrgOrType) : '';
         setBasicInfo((prev) => ({
           ...prev,
           centreName: c.centreName || '',
-          centreCategory: c.centreCategory || 'School',
+          centreCategory: c.centreCategory || '',
           customCentreCategory: c.customCentreCategory || '',
           organizationType:
             c.organizationType ||
@@ -160,19 +159,21 @@ export default function MyCentreProfilePage() {
               ? 'Partnership Firm'
               : resolvedCentreType === 'PROPRIETORSHIP'
                 ? 'Proprietorship'
-                : 'Trust/Society'),
+                : resolvedCentreType === 'TRUST_SOCIETY'
+                  ? 'Trust/Society'
+                  : ''),
           centreType: resolvedCentreType,
           centre_type: resolvedCentreType,
-          regionId: c.regionId || 'NR',
+          regionId: c.regionId || '',
           centreAddress: c.centreAddress || '',
-          stateName: c.stateName || 'Delhi',
+          stateName: c.stateName || '',
           cityName: c.cityName || '',
           district: c.district || '',
           taluka: c.taluka || '',
           pincode: c.pincode || '',
           eduCode: c.eduCode || '',
           tcCode: c.tcCode || '',
-          venueStatus: c.venueStatus || 'Commercial',
+          venueStatus: c.venueStatus || '',
           googleMapLink: c.googleMapLink || '',
           officialEmail: c.centreOfficialEmail || c.officialEmail || '',
           centreOfficialEmail: c.centreOfficialEmail || c.officialEmail || '',
@@ -187,10 +188,10 @@ export default function MyCentreProfilePage() {
           phoneStd: c.centrePhoneNumberWithStdCode || c.phoneStd || '',
           centrePhoneNumberWithStdCode: c.centrePhoneNumberWithStdCode || c.phoneStd || c.landlineStd || '',
           landlineStd: c.landlineStd || '',
-          actualNodes: c.capacity?.totalSystems || c.capacity?.actualNodes || c.actualNodes || 100,
-          examNodes: c.capacity?.examNodes || c.examNodes || 80,
-          totalNodes: c.capacity?.totalSystems || c.totalNodes || 100,
-          previousExamConducted: Boolean(c.previousExamConducted),
+          actualNodes: c.capacity?.totalSystems ?? c.capacity?.actualNodes ?? c.actualNodes ?? '',
+          examNodes: c.capacity?.examNodes ?? c.examNodes ?? '',
+          totalNodes: c.capacity?.totalSystems ?? c.totalNodes ?? '',
+          previousExamConducted: c.previousExamConducted ?? null,
           previousEduExam: c.previousEduExam || '',
           previousExamName: c.previousExamName || '',
           previousExamDate: c.previousExamDate ? String(c.previousExamDate).split('T')[0] : '',
@@ -199,16 +200,15 @@ export default function MyCentreProfilePage() {
           railwayStationDistanceKm: c.railwayStationDistanceKm ?? '',
           railwayStationName: c.railwayStationName || '',
           mainRoadDistanceKm: c.mainRoadDistanceKm ?? '',
-          signBoardsAvailable: Boolean(c.signBoardsAvailable ?? true),
-          hotelsNearby: Boolean(c.hotelsNearby),
+          signBoardsAvailable: c.signBoardsAvailable ?? null,
+          hotelsNearby: c.hotelsNearby ?? null,
           nearestHotelDistanceKm: c.nearestHotelDistanceKm ?? '',
-          canteenAvailable: Boolean(c.canteenAvailable),
-          canteenFoodForStaff: Boolean(c.canteenFoodForStaff),
-          foodForTestingDays: Boolean(c.foodForTestingDays),
-          foodForMockDays: Boolean(c.foodForMockDays),
-          outsideFoodPossible: Boolean(c.outsideFoodPossible),
+          canteenAvailable: c.canteenAvailable ?? null,
+          canteenFoodForStaff: c.canteenFoodForStaff ?? null,
+          foodForTestingDays: c.foodForTestingDays ?? null,
+          foodForMockDays: c.foodForMockDays ?? null,
+          outsideFoodPossible: c.outsideFoodPossible ?? null,
           outsideFoodDetails: c.outsideFoodDetails || '',
-          ...(c.infrastructure || {}),
         }));
 
         // 2. Personnel
@@ -619,7 +619,7 @@ export default function MyCentreProfilePage() {
               <StatusBadge status={existingCentre?.centreStatus || 'Draft'} />
             </div>
             <p className="page-header__subtitle" style={{ margin: '6px 0 0', fontSize: '0.84rem' }}>
-              Operations & Examination Management Dossier • {basicInfo.organizationType} • {basicInfo.cityName || 'City'}, {basicInfo.stateName || 'State'}
+              Operations & Examination Management Dossier • {basicInfo.organizationType || 'Legal Entity Pending'} • {basicInfo.cityName || 'City'}, {basicInfo.stateName || 'State'}
             </p>
           </div>
 

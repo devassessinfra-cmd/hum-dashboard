@@ -217,10 +217,10 @@ model Centre {
   customCentreCategory      String?
   centreAddress             String                   @db.Text
   pincode                   String
-  venueStatus               String                   @default("Old") // New, Old
+  venueStatus               String?                  // New, Old
   actualNodes               Int?
   examNodes                 Int?
-  previousExamConducted     Boolean                  @default(false)
+  previousExamConducted     Boolean?
   previousEduExam           String?                  @db.Text
   previousExamName          String?                  @db.Text
   previousExamDate          DateTime?
@@ -240,19 +240,19 @@ model Centre {
   railwayStationDistanceKm  Float?
   railwayStationName        String?
   mainRoadDistanceKm        Float?
-  signBoardsAvailable       Boolean                  @default(false)
-  hotelsNearby              Boolean                  @default(false)
+  signBoardsAvailable       Boolean?
+  hotelsNearby              Boolean?
   nearestHotelDistanceKm    Float?
-  canteenAvailable          Boolean                  @default(false)
-  canteenFoodForStaff       Boolean                  @default(false)
-  foodForTestingDays        Boolean                  @default(false)
-  foodForMockDays           Boolean                  @default(false)
-  outsideFoodPossible       Boolean                  @default(false)
+  canteenAvailable          Boolean?
+  canteenFoodForStaff       Boolean?
+  foodForTestingDays        Boolean?
+  foodForMockDays           Boolean?
+  outsideFoodPossible       Boolean?
   outsideFoodDetails        String?                  @db.Text
   remarks                   String?                  @db.Text
   centreStatus              String                   @default("Draft") // Draft, Registered, Ready to Book, Invited, Booked, Auditor Assigned, Audited, Allocated, Rejected, Blacklisted
   eligibilityStatus         String                   @default("Eligible") // Eligible, ConditionallyEligible, Ineligible, Blacklisted
-  organizationType          String                   @default("Trust") // Individual, Trust, Society, Partnership, Company, Other
+  organizationType          String?                  // Individual, Trust, Society, Partnership, Company, Other
   overallSubmodulesVerified Int                      @default(0)
   rejectionReason           String?                  @db.Text
   reworkRemarks             Json?

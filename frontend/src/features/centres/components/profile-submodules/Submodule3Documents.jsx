@@ -33,12 +33,13 @@ export function Submodule3Documents({
   const isVerified = reviewStatus === 'VERIFIED';
 
   // Selected Centre Type: driven dynamically from Submodule 1 ("Centre Type / Legal Entity" dropdown)
-  const selectedType = normalizeCentreType(centreType || organizationType);
+  const hasEntityType = Boolean(centreType || organizationType);
+  const selectedType = hasEntityType ? normalizeCentreType(centreType || organizationType) : '';
   const [localError, setLocalError] = useState(null);
 
   // Generate dynamic checklist: Common 8 Legal Docs + Entity Specific Docs
   const commonDocs = CENTRE_DOCUMENTS_MATRIX.COMMON || [];
-  const specificDocs = CENTRE_DOCUMENTS_MATRIX[selectedType] || [];
+  const specificDocs = selectedType ? (CENTRE_DOCUMENTS_MATRIX[selectedType] || []) : [];
   const checklist = [...commonDocs, ...specificDocs];
 
   // Helper to match uploaded documents with checklist items (including legacy aliases)
@@ -112,7 +113,7 @@ export function Submodule3Documents({
   ).length;
 
   const currentTypeMeta =
-    CENTRE_TYPES.find((t) => t.value === selectedType) || CENTRE_TYPES[0];
+    CENTRE_TYPES.find((t) => t.value === selectedType) || { label: 'Not Selected' };
 
   return (
     <div className="submodule-content" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>

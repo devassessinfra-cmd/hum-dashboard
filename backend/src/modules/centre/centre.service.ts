@@ -293,8 +293,8 @@ export class CentreService {
 
     return {
       ...centre,
-      centreType: normalizeCentreType(centre.organizationType),
-      centre_type: normalizeCentreType(centre.organizationType),
+      centreType: centre.organizationType ? normalizeCentreType(centre.organizationType) : null,
+      centre_type: centre.organizationType ? normalizeCentreType(centre.organizationType) : null,
       centreOfficialEmail: centre.centreOfficialEmail || centre.officialEmail,
       officialEmail: centre.officialEmail || centre.centreOfficialEmail,
       centreOfficialMobile: centre.officialMobile,
@@ -334,7 +334,7 @@ export class CentreService {
             const centreData: Prisma.CentreCreateInput = {
               centreCode,
               userId,
-              centreName: data.centreName || 'Draft Centre Application',
+              centreName: data.centreName ?? '',
               centreCategory: data.centreCategory || null,
               customCentreCategory: data.customCentreCategory || null,
               regionId: data.regionId || null,
@@ -348,8 +348,8 @@ export class CentreService {
               pincode: data.pincode || '',
               eduCode: data.eduCode || null,
               tcCode: data.tcCode || null,
-              venueStatus: data.venueStatus || 'Old',
-              previousExamConducted: Boolean(data.previousExamConducted),
+              venueStatus: data.venueStatus || null,
+              previousExamConducted: toNullableBool(data.previousExamConducted),
               previousEduExam: data.previousEduExam || null,
               previousExamName: data.previousExamName || null,
               previousExamDate: data.previousExamDate ? new Date(data.previousExamDate) : null,
@@ -369,21 +369,21 @@ export class CentreService {
               railwayStationDistanceKm: data.railwayStationDistanceKm !== undefined && data.railwayStationDistanceKm !== '' ? Number(data.railwayStationDistanceKm) : null,
               railwayStationName: data.railwayStationName || null,
               mainRoadDistanceKm: data.mainRoadDistanceKm !== undefined && data.mainRoadDistanceKm !== '' ? Number(data.mainRoadDistanceKm) : null,
-              signBoardsAvailable: Boolean(data.signBoardsAvailable),
-              hotelsNearby: Boolean(data.hotelsNearby),
-              nearestHotelDistanceKm: data.nearestHotelDistanceKm !== undefined ? Number(data.nearestHotelDistanceKm) : null,
-              canteenAvailable: Boolean(data.canteenAvailable),
-              canteenFoodForStaff: Boolean(data.canteenFoodForStaff),
-              foodForTestingDays: Boolean(data.foodForTestingDays),
-              foodForMockDays: Boolean(data.foodForMockDays),
-              outsideFoodPossible: Boolean(data.outsideFoodPossible),
+              signBoardsAvailable: toNullableBool(data.signBoardsAvailable),
+              hotelsNearby: toNullableBool(data.hotelsNearby),
+              nearestHotelDistanceKm: data.nearestHotelDistanceKm !== undefined && data.nearestHotelDistanceKm !== '' ? Number(data.nearestHotelDistanceKm) : null,
+              canteenAvailable: toNullableBool(data.canteenAvailable),
+              canteenFoodForStaff: toNullableBool(data.canteenFoodForStaff),
+              foodForTestingDays: toNullableBool(data.foodForTestingDays),
+              foodForMockDays: toNullableBool(data.foodForMockDays),
+              outsideFoodPossible: toNullableBool(data.outsideFoodPossible),
               outsideFoodDetails: data.outsideFoodDetails || null,
               remarks: data.remarks || null,
               organizationType: (
                 data.centreType === 'PARTNERSHIP_FIRM' || data.centre_type === 'PARTNERSHIP_FIRM' ? 'Partnership' :
                 data.centreType === 'PROPRIETORSHIP' || data.centre_type === 'PROPRIETORSHIP' ? 'Proprietorship' :
                 data.centreType === 'TRUST_SOCIETY' || data.centre_type === 'TRUST_SOCIETY' ? 'Trust/Society' :
-                data.organizationType || 'Trust'
+                data.organizationType || null
               ),
               centreStatus: centre?.centreStatus === 'Registered' ? 'Registered' : 'Draft',
             };
@@ -498,9 +498,19 @@ export class CentreService {
         if (data.contacts && Array.isArray(data.contacts)) {
           for (const c of data.contacts) {
             if (!c.personType) continue;
+            const hasAnyValue = Boolean(
+              (c.fullName && String(c.fullName).trim()) ||
+              (c.contactNumber && String(c.contactNumber).trim()) ||
+              (c.email && String(c.email).trim()) ||
+              (c.aadhaarNumber && String(c.aadhaarNumber).trim())
+            );
             const existingContact = await tx.centreContact.findFirst({
               where: { centreId, personType: c.personType },
             });
+
+            if (!existingContact && !hasAnyValue) {
+              continue;
+            }
 
             if (existingContact) {
               await tx.centreContact.update({
