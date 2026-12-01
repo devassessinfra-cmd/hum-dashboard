@@ -14,6 +14,7 @@ import {
   Submodule4BuildingInfra,
   Submodule5PowerNetwork,
   Submodule6BankDetails,
+  ApplicationPreviewModal,
   SUBMODULE_KEYS,
   normalizeCentreType,
 } from './components/profile-submodules';
@@ -99,48 +100,18 @@ export default function MyCentreProfilePage() {
 
   const [buildings, setBuildings] = useState([]);
 
-  // ── Submodule 5: Power Resilience & Network ────────────────────────────────
-  const [powerNetwork, setPowerNetwork] = useState({
-    upsAvailable: true,
-    upsCapacityKva: 20,
-    upsBackupDurationMins: 60,
-    batteryAgeMonths: 12,
-    generatorAvailable: true,
-    gensetAvailable: true,
-    generatorCapacityKva: 40,
-    gensetCapacityKva: 40,
-    autoSwitchover: true,
-    dgFuelArrangement: true,
-    backupGeneratorAvailable: false,
-    backupGeneratorCapacityKva: 0,
-    electricianSlaAvailable: true,
-    electricianSlaDetails: '',
-    dedicatedInternetLine: true,
-    primaryIspName: 'Airtel Enterprise',
-    primaryBandwidthMbps: 100,
-    secondaryIspAvailable: true,
-    secondaryIspName: 'Tata Tele',
-    secondaryBandwidthMbps: 50,
-    coreSwitch1Gbps: true,
-    lanType: 'Single Unified LAN',
-    wirelessDonglesCount: 2,
-    networkAdminsCount: 2,
-    spareMonitors: true,
-    spareKeyboardsMice: true,
-    sparePatchCables: true,
-    spareSmpsRam: true,
-  });
+  // ── Submodule 5: Power Resilience & Network (Zero pre-filled dummy data) ──
+  const [powerNetwork, setPowerNetwork] = useState({});
 
-  // ── Submodule 6: Bank & Commercial Details ─────────────────────────────────
+  // ── Submodule 6: Bank & Commercial Details (Zero pre-filled dummy data) ────
   const [bank, setBank] = useState({
     accountName: '',
-    bankName: 'State Bank of India',
+    bankName: '',
     branchName: '',
     accountNumber: '',
     confirmAccountNumber: '',
     ifscCode: '',
-    accountType: 'Current Account',
-    branchAddress: '',
+    accountType: '',
     cancelledChequeUrl: '',
     proofFileName: '',
   });
@@ -275,13 +246,16 @@ export default function MyCentreProfilePage() {
           const b = c.bankAccount;
           setBank({
             accountName: b.accountName || '',
-            bankName: b.bankName || 'State Bank of India',
+            bankName: b.bankName || '',
             branchName: b.branchName || '',
             accountNumber: b.accountNumber || '',
             confirmAccountNumber: b.accountNumber || '',
             ifscCode: b.ifscCode || '',
-            accountType: b.accountType?.includes('Savings') ? 'Savings' : 'Current',
-            branchAddress: b.branchAddress || '',
+            accountType: b.accountType
+              ? b.accountType.includes('Savings')
+                ? 'Savings'
+                : 'Current'
+              : '',
             cancelledChequeUrl: b.cancelledChequeUrl || '',
             proofFileName: b.proofFileName || '',
           });
@@ -649,43 +623,8 @@ export default function MyCentreProfilePage() {
             </p>
           </div>
 
-          {/* Action Toolbar */}
+          {/* Header Refresh & Timestamp */}
           <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-            <button
-              type="button"
-              className={`btn btn-sm ${isReadOnly ? 'btn-secondary' : 'btn-subtle'}`}
-              onClick={() => setIsReadOnly(!isReadOnly)}
-              style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-            >
-              <Edit size={14} />
-              {isReadOnly ? 'Enable Editing' : 'View Mode'}
-            </button>
-
-            {!isReadOnly && (
-              <button
-                type="button"
-                className="btn btn-sm btn-secondary"
-                onClick={handleSaveDraft}
-                disabled={saving}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <Save size={14} className={saving ? 'animate-spin' : ''} />
-                {saving ? 'Saving...' : 'Save Draft'}
-              </button>
-            )}
-
-            {!isReadOnly && existingCentre?.centreStatus !== 'Approved' && (
-              <button
-                type="button"
-                className="btn btn-sm btn-primary"
-                onClick={() => setShowSubmitModal(true)}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <Send size={14} />
-                Final Submit
-              </button>
-            )}
-
             <button
               type="button"
               className="btn btn-sm btn-subtle"
@@ -905,7 +844,10 @@ export default function MyCentreProfilePage() {
             reviewStatus={currentReview.status}
             reworkReason={currentReview.reworkReason}
             onUploadDocument={handleUploadDocument}
+            onDeleteDocument={handleDeleteDocument}
+            onViewDocument={handleViewDocument}
             onUploadMedia={handleUploadMedia}
+            onDeleteMedia={handleDeleteMedia}
             documents={documents}
             mediaAssets={mediaAssets}
           />
@@ -1083,131 +1025,21 @@ export default function MyCentreProfilePage() {
         </div>
       )}
 
-      {/* ── Final Submission Confirmation Modal ── */}
-      {showSubmitModal && (
-        <div
-          className="modal-backdrop"
-          style={{
-            position: 'fixed',
-            inset: 0,
-            background: 'rgba(15, 23, 42, 0.75)',
-            zIndex: 99999,
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'center',
-            padding: 20,
-          }}
-          onClick={() => setShowSubmitModal(false)}
-        >
-          <div
-            className="modal"
-            style={{
-              background: '#ffffff',
-              borderRadius: 'var(--radius-lg, 12px)',
-              width: '100%',
-              maxWidth: 580,
-              padding: 24,
-              boxShadow: '0 25px 50px -12px rgba(0, 0, 0, 0.25)',
-            }}
-            onClick={(e) => e.stopPropagation()}
-          >
-            <div style={{ display: 'flex', alignItems: 'center', gap: 12, marginBottom: 16 }}>
-              <div
-                style={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: '50%',
-                  background: 'var(--color-primary-bg, #eff6ff)',
-                  color: 'var(--color-primary, #2563eb)',
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'center',
-                }}
-              >
-                <ShieldCheck size={24} />
-              </div>
-              <div>
-                <h3 style={{ margin: 0, fontSize: '1.15rem', fontWeight: 700 }}>
-                  Submit Centre Profile Dossier?
-                </h3>
-                <span style={{ fontSize: '0.8125rem', color: 'var(--text-secondary)' }}>
-                  Initiates formal verification by Project Management and Operations.
-                </span>
-              </div>
-            </div>
-
-            {documents.length < 4 && (
-              <div
-                style={{
-                  padding: '10px 14px',
-                  borderRadius: 'var(--radius-md, 6px)',
-                  background: 'var(--color-warning-bg, #fffbeb)',
-                  border: '1px solid var(--color-warning-border, #fcd34d)',
-                  color: 'var(--color-warning-text, #92400e)',
-                  fontSize: '0.8125rem',
-                  marginBottom: 14,
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 8,
-                }}
-              >
-                <AlertTriangle size={16} style={{ flexShrink: 0 }} />
-                <span>
-                  <strong>Notice:</strong> At least 4 mandatory compliance documents (PAN, GST, Electricity Bill, Cancelled Cheque) are required before application approval.
-                </span>
-              </div>
-            )}
-
-            <div
-              style={{
-                padding: 14,
-                borderRadius: 'var(--radius-md, 8px)',
-                background: 'var(--bg-subtle, #f8fafc)',
-                border: '1px solid var(--border-color, #e2e8f0)',
-                fontSize: '0.84rem',
-                lineHeight: 1.6,
-                marginBottom: 20,
-              }}
-            >
-              <div style={{ fontWeight: 600, marginBottom: 6 }}>Pre-Submission Checklist:</div>
-              <ul style={{ margin: 0, paddingLeft: 20 }}>
-                <li>Centre: <strong>{basicInfo.centreName}</strong> ({basicInfo.cityName}, {basicInfo.stateName})</li>
-                <li>Exam Capacity: <strong>{basicInfo.examNodes} Exam Nodes</strong> ({basicInfo.actualNodes} Total)</li>
-                <li>Compliance Documents Uploaded: <strong>{documents.length} File(s)</strong></li>
-                <li>Beneficiary Bank: <strong>{bank.bankName}</strong> (A/C: XXXX-{bank.accountNumber?.slice(-4)})</li>
-              </ul>
-            </div>
-
-            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 10 }}>
-              <button
-                type="button"
-                className="btn btn-secondary"
-                onClick={() => setShowSubmitModal(false)}
-                disabled={submitting}
-              >
-                Cancel
-              </button>
-              <button
-                type="button"
-                className="btn btn-primary"
-                onClick={handleFinalSubmit}
-                disabled={submitting}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                {submitting ? (
-                  <>
-                    <Loader2 size={14} className="animate-spin" /> Submitting...
-                  </>
-                ) : (
-                  <>
-                    <Send size={14} /> Confirm & Submit Application
-                  </>
-                )}
-              </button>
-            </div>
-          </div>
-        </div>
-      )}
+      {/* ── Complete Application Preview & Final Submit Modal ── */}
+      <ApplicationPreviewModal
+        isOpen={showSubmitModal}
+        onClose={() => setShowSubmitModal(false)}
+        onConfirmSubmit={handleFinalSubmit}
+        submitting={submitting}
+        basicInfo={basicInfo}
+        personnel={personnel}
+        documents={documents}
+        infrastructure={infrastructure}
+        buildings={buildings}
+        powerNetwork={powerNetwork}
+        bank={bank}
+        mediaAssets={mediaAssets}
+      />
     </div>
   );
 }

@@ -206,10 +206,11 @@ export function Submodule6BankDetails({
             <select
               id="bankName"
               className="form-control"
-              value={bank.bankName || 'State Bank of India'}
+              value={bank.bankName || ''}
               onChange={(e) => handleChange('bankName', e.target.value)}
               disabled={isReadOnly}
             >
+              <option value="">Select Bank</option>
               {MAJOR_BANKS.map((b) => (
                 <option key={b} value={b}>{b}</option>
               ))}
@@ -239,10 +240,17 @@ export function Submodule6BankDetails({
             <select
               id="accountType"
               className="form-control"
-              value={bank.accountType?.includes('Savings') ? 'Savings' : 'Current'}
+              value={
+                bank.accountType
+                  ? bank.accountType.includes('Savings')
+                    ? 'Savings'
+                    : 'Current'
+                  : ''
+              }
               onChange={(e) => handleChange('accountType', e.target.value)}
               disabled={isReadOnly}
             >
+              <option value="">Select Account Type</option>
               {BANK_ACCOUNT_TYPES.map((type) => (
                 <option key={type} value={type}>{type}</option>
               ))}
@@ -317,21 +325,6 @@ export function Submodule6BankDetails({
               placeholder="e.g. SBIN0001234"
               disabled={isReadOnly}
               required
-            />
-          </div>
-
-          <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-            <label className="form-label" htmlFor="branchAddress">
-              Bank Branch Postal Address
-            </label>
-            <input
-              id="branchAddress"
-              type="text"
-              className="form-control"
-              value={bank.branchAddress || ''}
-              onChange={(e) => handleChange('branchAddress', e.target.value)}
-              placeholder="Branch address, City, District"
-              disabled={isReadOnly}
             />
           </div>
         </div>

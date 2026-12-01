@@ -544,44 +544,56 @@ model CentreInfrastructure {
   serverRoomCctvCount            Int?
 
   // Extended Power & Generators (Step 5)
+  electricityConnectionAvailable Boolean?
   electricityProvider            String?
   connectionType                 String?
+  specifiedConnectionType        String?
   sanctionedLoadKw               Float?
   avgMonthlyKwh                  Float?
-  upsAvailable                   Boolean   @default(false)
+  electricityBillAvailable       Boolean?
+  upsAvailable                   Boolean?
   upsCapacityKva                 Float?
   upsModel                       String?
   upsBackupDurationMins          Int?
-  gensetAvailable                Boolean   @default(false)
+  gensetAvailable                Boolean?
   gensetCapacityKva              Float?
   generatorFuelType              String?
   generatorModel                 String?
-  generatorAutoSwitchover        Boolean   @default(false)
-  backupGensetAvailable          Boolean   @default(false)
+  generatorAutoSwitchover        Boolean?
+  backupGensetAvailable          Boolean?
   backupGensetCapacityKva        Float?
   backupGeneratorFuelType        String?
   backupGeneratorModel           String?
-  electricianAvailableOnsite     Boolean   @default(false)
+  powerBackupSufficient          Boolean?
+  electricianAvailableOnsite     Boolean?
   electricianArrangementSlaHours Int?
+  electricianArrangementTime     String?
+  electricianArrangementRemarks  String?   @db.Text
+  powerBackupRemarks             String?   @db.Text
 
   // Extended Network & LAN (Step 5)
-  coreSwitch1Gbps                Boolean   @default(false)
-  primaryInternet                Boolean   @default(false)
-  backupInternet                 Boolean   @default(false)
+  coreSwitch1Gbps                Boolean?
+  primaryInternet                Boolean?
+  backupInternet                 Boolean?
   primaryIspName                 String?
   primaryIspBandwidthMbps        Float?
+  primaryBandwidthLabel          String?
   secondaryIspName               String?
   secondaryIspBandwidthMbps      Float?
-  backupDonglesAvailable         Boolean   @default(false)
+  secondaryBandwidthLabel        String?
+  backupDonglesAvailable         Boolean?
   backupDonglesCount             Int?
   backupDonglesDetails           String?
-  networkAdminsCount             Int       @default(0)
+  networkAdminsCount             Int?
   networkAdminsDetails           Json?
+  extraHardwareAvailable         Boolean?
   spareHardwareItems             Json?
+  spareArrangeShortNotice        Boolean?
   spareArrangementTimeHours      Int?
+  spareArrangementTimeLabel      String?
   switchType                     String?
-  ipScanningAvailable            Boolean   @default(false)
-  networkDiagramAvailable        Boolean   @default(false)
+  ipScanningAvailable            Boolean?
+  networkDiagramAvailable        Boolean?
   lanType                        String?
 
   // Safety & Security & Medical (Step 6)
@@ -621,7 +633,6 @@ model CentreBankAccount {
   accountNumber      String
   ifscCode           String
   accountType        String    @default("Current Account")
-  branchAddress      String?   @db.Text
   cancelledChequeUrl String?   @db.LongText
   passbookUrl        String?   @db.LongText
   verificationStatus String    @default("Submitted") // Not Submitted, Submitted, Pending Verification, Verified, Rejected, Re-verification Required
