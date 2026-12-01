@@ -10,6 +10,7 @@ export function Submodule6BankDetails({
   reviewStatus = 'NOT_STARTED',
   reworkReason = '',
   onUploadProof,
+  onViewDocument,
   uploadingProof = false,
   validationErrors = {},
 }) {
@@ -363,15 +364,20 @@ export function Submodule6BankDetails({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, alignSelf: 'flex-start' }}>
               {bank.cancelledChequeUrl && (
-                <a
-                  href={bank.cancelledChequeUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() =>
+                    onViewDocument?.({
+                      documentName: 'Cancelled Cheque',
+                      fileName: bank.proofFileName || 'cancelled_cheque.pdf',
+                      fileUrl: bank.cancelledChequeUrl,
+                    })
+                  }
                   className="btn btn-xs btn-secondary"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 >
                   <Eye size={12} /> View
-                </a>
+                </button>
               )}
 
               {!isReadOnly && (
@@ -434,15 +440,20 @@ export function Submodule6BankDetails({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, alignSelf: 'flex-start' }}>
               {bank.bankPassbookUrl && (
-                <a
-                  href={bank.bankPassbookUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() =>
+                    onViewDocument?.({
+                      documentName: 'Bank Passbook',
+                      fileName: bank.passbookFileName || 'bank_passbook.pdf',
+                      fileUrl: bank.bankPassbookUrl,
+                    })
+                  }
                   className="btn btn-xs btn-secondary"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 >
                   <Eye size={12} /> View
-                </a>
+                </button>
               )}
 
               {!isReadOnly && (

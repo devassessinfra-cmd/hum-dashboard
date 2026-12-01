@@ -307,8 +307,8 @@ export function Submodule5PowerNetwork({
   };
 
   const handlePreviewMedia = (asset) => {
-    if (asset?.fileUrl) {
-      window.open(asset.fileUrl, '_blank', 'noopener,noreferrer');
+    if (onViewDocument && asset) {
+      onViewDocument(asset);
     }
   };
 

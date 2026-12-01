@@ -6,6 +6,7 @@ import {
 } from 'lucide-react';
 import { apiClient } from '@/services/apiClient';
 import { ENDPOINTS } from '@/services/endpoints';
+import { resolvePreviewResource } from '@/utils/documentPreview';
 import { StatusBadge, LastUpdated } from '@/components/common';
 import {
   Submodule1BasicInfo,
@@ -404,20 +405,52 @@ export default function MyCentreProfilePage() {
     }
   };
 
-  // ── View Document Download / Modal ─────────────────────────────────────────
+  // ── View Document Download / In-App Modal ──────────────────────────────────
+  const closePreviewDoc = () => {
+    if (previewDoc?.isBlob && previewDoc?.fileUrl) {
+      URL.revokeObjectURL(previewDoc.fileUrl);
+    }
+    setPreviewDoc(null);
+  };
+
   const handleViewDocument = async (doc) => {
     if (!doc) return;
     try {
-      const res = await apiClient.get(ENDPOINTS.CENTRE_PORTAL.DOC_DOWNLOAD(doc.id));
-      if (res && res.success && res.data?.fileUrl) {
-        setPreviewDoc({ ...doc, fileUrl: res.data.fileUrl });
-      } else if (doc.fileUrl) {
-        setPreviewDoc(doc);
-      } else {
-        showNotification('Unable to generate preview link for this document.', 'error');
+      let candidateUrl = doc.fileUrl || doc.downloadUrl || '';
+      let mimeType = doc.mimeType;
+
+      // If this is a CentreDocument record (has id and no entityType), fetch full payload if needed
+      if (doc.id && !doc.entityType && (!candidateUrl || candidateUrl.startsWith('/api/v1/'))) {
+        const res = await apiClient.get(ENDPOINTS.CENTRE_PORTAL.DOC_DOWNLOAD(doc.id));
+        if (res && res.success && res.data?.fileUrl) {
+          candidateUrl = res.data.fileUrl;
+          mimeType = res.data.mimeType || mimeType;
+        }
       }
+
+      const resolved = await resolvePreviewResource({
+        ...doc,
+        fileUrl: candidateUrl,
+        mimeType,
+      });
+
+      if (!resolved?.url) {
+        showNotification('Unable to generate preview: no valid file source found.', 'error');
+        return;
+      }
+
+      if (previewDoc?.isBlob && previewDoc?.fileUrl) {
+        URL.revokeObjectURL(previewDoc.fileUrl);
+      }
+
+      setPreviewDoc({
+        ...doc,
+        fileUrl: resolved.url,
+        mimeType: resolved.mimeType || mimeType,
+        isBlob: resolved.isBlob,
+      });
     } catch (err) {
-      showNotification(err.message || 'Failed to download document view.', 'error');
+      showNotification(err.message || 'Failed to load document preview.', 'error');
     }
   };
 
@@ -798,6 +831,7 @@ export default function MyCentreProfilePage() {
             reworkReason={currentReview.reworkReason}
             mediaAssets={mediaAssets}
             onUploadMedia={handleUploadMedia}
+            onViewDocument={handleViewDocument}
             validationErrors={validationErrors}
           />
         )}
@@ -861,6 +895,7 @@ export default function MyCentreProfilePage() {
             reviewStatus={currentReview.status}
             reworkReason={currentReview.reworkReason}
             onUploadProof={handleUploadDocument}
+            onViewDocument={handleViewDocument}
             uploadingProof={uploadingBankProof}
             validationErrors={validationErrors}
           />
@@ -952,7 +987,7 @@ export default function MyCentreProfilePage() {
             justifyContent: 'center',
             padding: 20,
           }}
-          onClick={() => setPreviewDoc(null)}
+          onClick={closePreviewDoc}
         >
           <div
             className="modal"
@@ -987,24 +1022,24 @@ export default function MyCentreProfilePage() {
               <button
                 type="button"
                 className="btn btn-subtle btn-xs"
-                onClick={() => setPreviewDoc(null)}
+                onClick={closePreviewDoc}
               >
                 <X size={16} />
               </button>
             </div>
 
             <div style={{ flex: 1, padding: 16, overflowY: 'auto', background: '#f8fafc', minHeight: 400 }}>
-              {previewDoc.fileUrl?.startsWith('data:image') || previewDoc.mimeType?.startsWith('image/') ? (
+              {previewDoc.mimeType?.startsWith('image/') || previewDoc.fileUrl?.startsWith('data:image') ? (
                 <img
                   src={previewDoc.fileUrl}
-                  alt={previewDoc.documentName}
+                  alt={previewDoc.documentName || previewDoc.fileName}
                   style={{ maxWidth: '100%', height: 'auto', margin: '0 auto', display: 'block', borderRadius: 8 }}
                 />
-              ) : previewDoc.fileUrl?.startsWith('data:application/pdf') || previewDoc.mimeType === 'application/pdf' ? (
+              ) : previewDoc.mimeType === 'application/pdf' || previewDoc.fileUrl?.startsWith('data:application/pdf') || previewDoc.fileUrl?.startsWith('blob:') ? (
                 <iframe
                   src={previewDoc.fileUrl}
-                  title={previewDoc.documentName}
-                  style={{ width: '100%', height: '70vh', border: 'none', borderRadius: 8 }}
+                  title={previewDoc.documentName || previewDoc.fileName}
+                  style={{ width: '100%', height: '70vh', border: 'none', borderRadius: 8, background: '#ffffff' }}
                 />
               ) : (
                 <div style={{ textAlign: 'center', padding: 40 }}>

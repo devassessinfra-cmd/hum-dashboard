@@ -406,8 +406,8 @@ export function Submodule4BuildingInfra({
   };
 
   const handlePreviewMedia = (asset) => {
-    if (onViewDocument && asset?.fileUrl) {
-      window.open(asset.fileUrl, '_blank', 'noopener,noreferrer');
+    if (onViewDocument && asset) {
+      onViewDocument(asset);
     }
   };
 
