@@ -28,6 +28,7 @@ export function Submodule3Documents({
   onDeleteDocument,
   onViewDocument,
   uploadingDocType = null,
+  uploadingDocTypes = [],
 }) {
   const isRework = reviewStatus === 'REWORK_REQUIRED';
   const isVerified = reviewStatus === 'VERIFIED';
@@ -251,7 +252,8 @@ export function Submodule3Documents({
             <tbody>
               {checklist.map((item) => {
                 const uploaded = findUploadedDoc(item.key);
-                const isUploadingThis = uploadingDocType === item.key;
+                const isUploadingThis =
+                  uploadingDocTypes.includes(item.key) || uploadingDocType === item.key;
                 const isDocVerified = uploaded?.status === 'Verified' || uploaded?.status === 'VERIFIED';
                 const isDocRejected = uploaded?.status === 'Rejected' || uploaded?.status === 'REWORK_REQUIRED';
 
@@ -324,8 +326,10 @@ export function Submodule3Documents({
                             accept=".pdf,application/pdf"
                             style={{ display: 'none' }}
                             onChange={(e) => {
-                              if (e.target.files?.[0]) {
-                                handleFileChange(item, e.target.files[0]);
+                              const file = e.target.files?.[0];
+                              e.target.value = '';
+                              if (file) {
+                                handleFileChange(item, file);
                               }
                             }}
                             disabled={isUploadingThis}

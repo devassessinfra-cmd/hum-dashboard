@@ -20,8 +20,10 @@ import {
 import {
   CENTRE_TYPES,
   CENTRE_DOCUMENTS_MATRIX,
+  SUBMODULE_KEYS,
   normalizeCentreType,
 } from './constants';
+import { evaluateSubmoduleCompleteness } from './completeness';
 
 const isBlank = (val) => val === null || val === undefined || String(val).trim() === '';
 
@@ -293,7 +295,17 @@ export function ApplicationPreviewModal({
     { label: 'Exam Nodes', value: basicInfo.examNodes, required: true },
     { label: 'Venue Status', value: basicInfo.venueStatus },
   ];
-  const basicMissing = basicItems.filter((i) => i.required && isBlank(i.value)).length;
+  const completenessMap = evaluateSubmoduleCompleteness({
+    basicInfo,
+    personnel,
+    documents,
+    infrastructure,
+    buildings,
+    powerNetwork,
+    bank,
+    mediaAssets,
+  });
+  const basicMissing = completenessMap[SUBMODULE_KEYS.BASIC_INFO].missingCount;
 
   const personnelEntries = [
     { role: 'Owner / Proprietor / Trustee', data: personnel.owner || {}, required: true },
@@ -301,11 +313,9 @@ export function ApplicationPreviewModal({
     { role: 'IT Administrator', data: personnel.it || {}, required: true },
     { role: 'Electrician', data: personnel.electrician || {}, required: false },
   ];
-  const personnelMissing = personnelEntries.filter(
-    (p) => p.required && (isBlank(p.data.fullName) || isBlank(p.data.contactNumber))
-  ).length;
+  const personnelMissing = completenessMap[SUBMODULE_KEYS.PERSONNEL].missingCount;
 
-  const docsMissing = docChecklist.filter((d) => d.mandatory && !findDoc(d.key)).length;
+  const docsMissing = completenessMap[SUBMODULE_KEYS.DOCUMENTS].missingCount;
 
   const infraItems = [
     { label: '9.1.4 Suitable for PWD Candidates?', value: formatYesNo(infrastructure.suitablePwd), required: true },
@@ -322,9 +332,7 @@ export function ApplicationPreviewModal({
     { label: 'Emergency Exit Signage Available?', value: formatYesNo(infrastructure.emergencyExitSignage), required: true },
     { label: 'Medical Facility Within Campus?', value: formatYesNo(infrastructure.medicalFacilityNearby), required: true },
   ];
-  const buildingMissing =
-    infraItems.filter((i) => i.required && isBlank(i.value)).length +
-    (buildings.length === 0 ? 1 : 0);
+  const buildingMissing = completenessMap[SUBMODULE_KEYS.BUILDING_INFRA].missingCount;
 
   const powerNetworkItems = [
     { label: 'Electricity Connection Available?', value: formatYesNo(powerNetwork.electricityConnectionAvailable), required: true },
@@ -366,7 +374,7 @@ export function ApplicationPreviewModal({
       required: true,
     },
   ];
-  const powerNetworkMissing = powerNetworkItems.filter((i) => i.required && isBlank(i.value)).length;
+  const powerNetworkMissing = completenessMap[SUBMODULE_KEYS.POWER_NETWORK].missingCount;
 
   const bankItems = [
     { label: 'Account Holder Name', value: bank.accountName, required: true },
@@ -395,7 +403,7 @@ export function ApplicationPreviewModal({
         : null,
     },
   ];
-  const bankMissing = bankItems.filter((i) => i.required && isBlank(i.value)).length;
+  const bankMissing = completenessMap[SUBMODULE_KEYS.BANK_DETAILS].missingCount;
 
   const totalMissingCount =
     basicMissing + personnelMissing + docsMissing + buildingMissing + powerNetworkMissing + bankMissing;

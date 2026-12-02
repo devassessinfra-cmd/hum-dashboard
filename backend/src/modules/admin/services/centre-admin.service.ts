@@ -285,6 +285,40 @@ export class CentreAdminService {
         documents: { orderBy: { createdAt: 'desc' } },
         infrastructure: true,
         bankAccount: true,
+        buildings: {
+          orderBy: { buildingOrder: 'asc' },
+          include: {
+            floors: {
+              orderBy: { floorOrder: 'asc' },
+              include: {
+                labs: {
+                  orderBy: { labOrder: 'asc' },
+                },
+              },
+            },
+          },
+        },
+        mediaAssets: {
+          where: { isActive: true },
+          orderBy: { createdAt: 'desc' },
+          select: {
+            id: true,
+            entityType: true,
+            entityId: true,
+            fieldKey: true,
+            assetCategory: true,
+            fileName: true,
+            fileUrl: true,
+            mimeType: true,
+            storageProvider: true,
+            version: true,
+            isActive: true,
+            createdAt: true,
+          },
+        },
+        submoduleReviews: {
+          orderBy: [{ submoduleKey: 'asc' }, { sectionKey: 'asc' }],
+        },
         bookings: { include: { project: { select: { id: true, name: true, projectCode: true } } } },
         audits: {
           include: {
@@ -313,18 +347,78 @@ export class CentreAdminService {
       include: { user: { select: { name: true, role: true } } },
     });
 
+    // Resolve contact media attachments from mediaAssets when missing on contact row
+    const normPersonType = (pt?: string | null) =>
+      String(pt || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
+    const enrichedContacts = (centre.contacts || []).map((c: any) => {
+      const nt = normPersonType(c.personType);
+      const roleKey =
+        nt === 'OWNER'
+          ? 'owner'
+          : [
+              'CENTRECS',
+              'TCA',
+              'TCACS',
+              'CS',
+              'CSTCA',
+              'CENTREHEADVENUECS',
+              'CENTRESUPERINTENDENT',
+              'SUPERINTENDENT',
+            ].includes(nt)
+          ? 'cs'
+          : ['ITPERSON', 'ITLEAD', 'ITADMIN'].includes(nt)
+          ? 'it'
+          : nt === 'ELECTRICIAN'
+          ? 'electrician'
+          : null;
+
+      const contactAssets = roleKey
+        ? (centre.mediaAssets || []).filter(
+            (a: any) => a.entityType === 'CONTACT' && a.entityId === roleKey
+          )
+        : [];
+      const findAssetUrl = (key: string) => {
+        const asset = contactAssets.find((a: any) => a.fieldKey === key);
+        return asset ? asset.fileUrl || `/api/v1/centre/media/${asset.id}` : null;
+      };
+
+      return {
+        ...c,
+        photoUrl: c.photoUrl || findAssetUrl('photo'),
+        idProofUrl: c.idProofUrl || findAssetUrl('idProof'),
+        policeVerificationUrl: c.policeVerificationUrl || findAssetUrl('policeVerification'),
+        tcaLetterUrl: c.tcaLetterUrl || findAssetUrl('tcaLetter'),
+      };
+    });
+
     // Mask bank account number if not authorized (Admin and Operations see full details)
-    let bankAccount = centre.bankAccount;
-    if (bankAccount && userRole !== 'ADMIN' && userRole !== 'OPERATIONS') {
-      const rawAcc = bankAccount.accountNumber || '';
+    // and resolve bank proof URLs from uploaded documents if missing on bankAccount
+    let bankAccount: any = centre.bankAccount;
+    if (bankAccount) {
+      const chequeDoc = (centre.documents || []).find(
+        (d: any) => String(d.documentType || '').toLowerCase() === 'cancelled_cheque'
+      );
+      const passbookDoc = (centre.documents || []).find(
+        (d: any) => String(d.documentType || '').toLowerCase() === 'bank_passbook'
+      );
       bankAccount = {
         ...bankAccount,
-        accountNumber: rawAcc.length > 4 ? `XXXX XXXX ${rawAcc.slice(-4)}` : rawAcc,
+        cancelledChequeUrl: bankAccount.cancelledChequeUrl || chequeDoc?.fileUrl || null,
+        passbookUrl: bankAccount.passbookUrl || passbookDoc?.fileUrl || null,
       };
+      if (userRole !== 'ADMIN' && userRole !== 'OPERATIONS') {
+        const rawAcc = bankAccount.accountNumber || '';
+        bankAccount = {
+          ...bankAccount,
+          accountNumber: rawAcc.length > 4 ? `XXXX XXXX ${rawAcc.slice(-4)}` : rawAcc,
+        };
+      }
     }
 
     return {
       ...centre,
+      contacts: enrichedContacts,
       bankAccount,
       activityHistory,
     };

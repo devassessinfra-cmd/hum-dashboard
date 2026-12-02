@@ -159,6 +159,8 @@ export default function CentreProfileModal({
   const bank = centre.bankAccount || {};
   const contacts = centre.contacts || [];
   const docs = centre.documents || [];
+  const buildings = centre.buildings || [];
+  const mediaAssets = centre.mediaAssets || [];
   const capacity = centre.capacity || {};
   const history = centre.activityHistory || [];
 
@@ -331,12 +333,14 @@ export default function CentreProfileModal({
         className="modal modal-xl"
         onClick={(e) => e.stopPropagation()}
         style={{
+          width: '100%',
           maxWidth: 1100,
           maxHeight: '92vh',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
           padding: 0,
+          background: '#ffffff',
         }}
       >
         {/* Modal Header */}
@@ -482,10 +486,14 @@ export default function CentreProfileModal({
         <div
           style={{
             display: 'flex',
+            flexShrink: 0,
+            minWidth: 0,
+            maxWidth: '100%',
             borderBottom: '1px solid var(--border-color, #e2e8f0)',
-            background: 'var(--color-bg-card, #ffffff)',
+            background: '#ffffff',
             padding: '0 24px',
             overflowX: 'auto',
+            overflowY: 'hidden',
             gap: 6,
           }}
         >
@@ -520,7 +528,18 @@ export default function CentreProfileModal({
         </div>
 
         {/* Tab Contents */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            minWidth: 0,
+            maxWidth: '100%',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            padding: '24px',
+            background: '#ffffff',
+          }}
+        >
           {activeTab === 'basic' && (
             <BasicTab
               centre={centre}
@@ -542,6 +561,7 @@ export default function CentreProfileModal({
               it={it}
               electrician={electrician}
               handleOpenInvite={handleOpenInvite}
+              setPreviewDocUrl={setPreviewDocUrl}
             />
           )}
 
@@ -556,15 +576,31 @@ export default function CentreProfileModal({
           )}
 
           {activeTab === 'building' && (
-            <BuildingTab inf={inf} />
+            <BuildingTab
+              inf={inf}
+              buildings={buildings}
+              mediaAssets={mediaAssets}
+              setPreviewDocUrl={setPreviewDocUrl}
+            />
           )}
 
           {activeTab === 'power' && (
-            <PowerTab inf={inf} capacity={capacity} />
+            <PowerTab
+              inf={inf}
+              capacity={capacity}
+              docs={docs}
+              mediaAssets={mediaAssets}
+              setPreviewDocUrl={setPreviewDocUrl}
+            />
           )}
 
           {activeTab === 'safety' && (
-            <SafetyTab inf={inf} />
+            <SafetyTab
+              inf={inf}
+              docs={docs}
+              mediaAssets={mediaAssets}
+              setPreviewDocUrl={setPreviewDocUrl}
+            />
           )}
 
           {activeTab === 'bank' && (

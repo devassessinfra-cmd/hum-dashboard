@@ -129,15 +129,29 @@ export function BasicTab({
               Venue Identification & Location
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.875rem' }}>
-              <div><span style={{ color: '#64748b' }}>Category:</span> <strong>{centre.centreCategory || 'Educational Institution'}</strong></div>
-              <div><span style={{ color: '#64748b' }}>Region:</span> <strong>{centre.regionId || 'North'}</strong></div>
-              <div><span style={{ color: '#64748b' }}>Full Address:</span> <div>{centre.centreAddress}</div></div>
-              <div><span style={{ color: '#64748b' }}>Jurisdiction:</span> <strong>{centre.cityName}, {centre.stateName} (PIN: {centre.pincode})</strong></div>
-              {centre.taluka && <div><span style={{ color: '#64748b' }}>Taluka:</span> <strong>{centre.taluka}</strong></div>}
+              <div><span style={{ color: '#64748b' }}>Category:</span> <strong>{centre.centreCategory || '—'}</strong>{centre.customCentreCategory ? ` (${centre.customCentreCategory})` : ''}</div>
+              <div><span style={{ color: '#64748b' }}>Region:</span> <strong>{centre.regionId || '—'}</strong></div>
+              <div><span style={{ color: '#64748b' }}>Full Address:</span> <div>{centre.centreAddress || '—'}</div></div>
+              <div>
+                <span style={{ color: '#64748b' }}>Jurisdiction:</span>{' '}
+                <strong>
+                  {[centre.cityName, centre.district, centre.stateName].filter(Boolean).join(', ') || '—'}
+                  {centre.pincode ? ` (PIN: ${centre.pincode})` : ''}
+                </strong>
+              </div>
+              <div><span style={{ color: '#64748b' }}>Taluka:</span> <strong>{centre.taluka || '—'}</strong></div>
               <div><span style={{ color: '#64748b' }}>Edu Code:</span> {centre.eduCode || '—'}</div>
               <div><span style={{ color: '#64748b' }}>TC Code:</span> {centre.tcCode || '—'}</div>
-              <div><span style={{ color: '#64748b' }}>Venue Classification:</span> {centre.venueStatus}</div>
-              <div><span style={{ color: '#64748b' }}>Organization Entity:</span> {centre.organizationType}</div>
+              <div><span style={{ color: '#64748b' }}>Venue Classification:</span> {centre.venueStatus || '—'}</div>
+              <div><span style={{ color: '#64748b' }}>Legal Entity / Organization Type:</span> {centre.organizationType || '—'}</div>
+              <div>
+                <span style={{ color: '#64748b' }}>Google Map Link:</span>{' '}
+                {centre.googleMapLink ? (
+                  <a href={centre.googleMapLink} target="_blank" rel="noreferrer" style={{ color: '#2563eb', wordBreak: 'break-all' }}>
+                    Open Map
+                  </a>
+                ) : '—'}
+              </div>
             </div>
           </div>
 
@@ -146,31 +160,47 @@ export function BasicTab({
               Capacity & Prior Experience
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.875rem' }}>
-              <div><span style={{ color: '#64748b' }}>Actual Nodes:</span> <strong style={{ fontSize: '1rem', color: '#1e40af' }}>{capacity.totalSystems || centre.totalNodes || 0} nodes</strong></div>
-              <div><span style={{ color: '#64748b' }}>Exam Nodes:</span> <strong style={{ fontSize: '1rem', color: '#0d9488' }}>{capacity.examNodes || centre.totalNodes || 0} nodes</strong></div>
-              <div><span style={{ color: '#64748b' }}>Registration Desks:</span> {capacity.regDeskCount || 2}</div>
-              <div><span style={{ color: '#64748b' }}>Server Units:</span> {capacity.serverCount || 1}</div>
-              <div><span style={{ color: '#64748b' }}>Previous CBT Exam Conducted?</span> <strong>{centre.previousExamConducted ? 'Yes' : 'No'}</strong></div>
+              <div><span style={{ color: '#64748b' }}>Actual Nodes:</span> <strong style={{ fontSize: '1rem', color: '#1e40af' }}>{capacity.totalSystems ?? centre.actualNodes ?? centre.totalNodes ?? '—'}</strong></div>
+              <div><span style={{ color: '#64748b' }}>Exam Nodes:</span> <strong style={{ fontSize: '1rem', color: '#0d9488' }}>{capacity.examNodes ?? centre.examNodes ?? centre.totalNodes ?? '—'}</strong></div>
+              <div><span style={{ color: '#64748b' }}>Registration Desks:</span> {capacity.regDeskCount ?? '—'}</div>
+              <div><span style={{ color: '#64748b' }}>Server Units:</span> {capacity.serverCount ?? '—'}</div>
+              <div>
+                <span style={{ color: '#64748b' }}>Previous CBT Exam Conducted?</span>{' '}
+                <strong>{centre.previousExamConducted === true ? 'Yes' : centre.previousExamConducted === false ? 'No' : '—'}</strong>
+              </div>
               {centre.previousEduExam && (
                 <div><span style={{ color: '#64748b' }}>Prior Exam Details:</span> <div>{centre.previousEduExam}</div></div>
+              )}
+              {centre.previousExamName && (
+                <div><span style={{ color: '#64748b' }}>Previous Exam Name:</span> {centre.previousExamName}</div>
+              )}
+              {centre.previousExamDate && (
+                <div><span style={{ color: '#64748b' }}>Previous Exam Date:</span> {new Date(centre.previousExamDate).toLocaleDateString()}</div>
               )}
             </div>
           </div>
 
           <div className="card" style={{ padding: 16 }}>
             <h4 style={{ margin: '0 0 14px', fontSize: '0.9375rem', fontWeight: 600, color: '#1e40af' }}>
-              Official Contact & Transit
+              Official Contact, Transit & Amenities
             </h4>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: '0.875rem' }}>
               <div><span style={{ color: '#64748b' }}>Centre Official Email:</span> {centre.centreOfficialEmail || centre.officialEmail || '—'}</div>
+              <div><span style={{ color: '#64748b' }}>Alternative Email:</span> {centre.alternativeEmail || '—'}</div>
               <div><span style={{ color: '#64748b' }}>Centre Official Mobile:</span> {centre.centreOfficialMobile || centre.officialMobile || '—'}</div>
               <div><span style={{ color: '#64748b' }}>Centre WhatsApp Mobile:</span> {centre.centreWhatsappMobile || centre.whatsappMobile || '—'}</div>
               <div><span style={{ color: '#64748b' }}>Centre Alternate Mobile:</span> {centre.centreAlternateMobile || centre.alternateMobile || '—'}</div>
-              <div><span style={{ color: '#64748b' }}>Centre Phone Number with STD:</span> {centre.centrePhoneNumberWithStdCode || centre.phoneStd || '—'}</div>
-              <div><span style={{ color: '#64748b' }}>Nearby Bus Stand:</span> {centre.busStandDistanceKm !== null && centre.busStandDistanceKm !== undefined ? `${centre.busStandDistanceKm} KM (${centre.busStandName || 'Bus Stand'})` : (inf.busStandNearby ? `Yes (${inf.busStandName || 'Nearby'})` : '—')}</div>
-              <div><span style={{ color: '#64748b' }}>Nearby Railway Station:</span> {centre.railwayStationDistanceKm !== null && centre.railwayStationDistanceKm !== undefined ? `${centre.railwayStationDistanceKm} KM (${centre.railwayStationName || 'Railway Station'})` : (centre.railwayStationName || '—')}</div>
-              <div><span style={{ color: '#64748b' }}>Distance from Main Road:</span> {centre.mainRoadDistanceKm !== null && centre.mainRoadDistanceKm !== undefined ? `${centre.mainRoadDistanceKm} KM` : (inf.distanceFromMainRoad !== null ? `${inf.distanceFromMainRoad} KM` : '—')}</div>
-              <div><span style={{ color: '#64748b' }}>Approach Sign Boards:</span> {centre.signBoardsAvailable ? 'Yes' : 'No'}</div>
+              <div><span style={{ color: '#64748b' }}>Centre Phone Number with STD:</span> {centre.centrePhoneNumberWithStdCode || centre.phoneStd || centre.landlineStd || '—'}</div>
+              <div><span style={{ color: '#64748b' }}>Nearby Bus Stand:</span> {centre.busStandDistanceKm !== null && centre.busStandDistanceKm !== undefined ? `${centre.busStandDistanceKm} KM${centre.busStandName ? ` (${centre.busStandName})` : ''}` : (centre.busStandName || (inf.busStandNearby ? `Yes (${inf.busStandName || 'Nearby'})` : '—'))}</div>
+              <div><span style={{ color: '#64748b' }}>Nearby Railway Station:</span> {centre.railwayStationDistanceKm !== null && centre.railwayStationDistanceKm !== undefined ? `${centre.railwayStationDistanceKm} KM${centre.railwayStationName ? ` (${centre.railwayStationName})` : ''}` : (centre.railwayStationName || '—')}</div>
+              <div><span style={{ color: '#64748b' }}>Distance from Main Road:</span> {centre.mainRoadDistanceKm !== null && centre.mainRoadDistanceKm !== undefined ? `${centre.mainRoadDistanceKm} KM` : (inf.distanceFromMainRoad !== null && inf.distanceFromMainRoad !== undefined ? `${inf.distanceFromMainRoad} KM` : '—')}</div>
+              <div><span style={{ color: '#64748b' }}>Approach Sign Boards:</span> {centre.signBoardsAvailable === true ? 'Yes' : centre.signBoardsAvailable === false ? 'No' : '—'}</div>
+              <div><span style={{ color: '#64748b' }}>Hotels Nearby:</span> {centre.hotelsNearby === true ? `Yes${centre.nearestHotelDistanceKm ? ` (${centre.nearestHotelDistanceKm} KM)` : ''}` : centre.hotelsNearby === false ? 'No' : '—'}</div>
+              <div><span style={{ color: '#64748b' }}>Canteen Available:</span> {centre.canteenAvailable === true ? 'Yes' : centre.canteenAvailable === false ? 'No' : '—'}</div>
+              <div><span style={{ color: '#64748b' }}>Food Arrangement (Staff / Testing / Mock):</span> {[centre.canteenFoodForStaff && 'Staff', centre.foodForTestingDays && 'Testing Days', centre.foodForMockDays && 'Mock Days'].filter(Boolean).join(', ') || '—'}</div>
+              {centre.outsideFoodPossible !== null && centre.outsideFoodPossible !== undefined && (
+                <div><span style={{ color: '#64748b' }}>Outside Food Possible:</span> {centre.outsideFoodPossible ? `Yes${centre.outsideFoodDetails ? ` (${centre.outsideFoodDetails})` : ''}` : 'No'}</div>
+              )}
             </div>
           </div>
         </div>

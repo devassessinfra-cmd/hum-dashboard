@@ -188,6 +188,18 @@ class LocalStorageProvider implements IStorageProvider {
       return false;
     }
   }
+
+  async readFileBuffer(storageKey: string): Promise<Buffer | null> {
+    try {
+      const targetPath = resolveSafePath(this.baseDir, storageKey);
+      if (fs.existsSync(targetPath)) {
+        return await fs.promises.readFile(targetPath);
+      }
+      return null;
+    } catch {
+      return null;
+    }
+  }
 }
 
 /**
@@ -313,6 +325,17 @@ export class StorageService {
    */
   static async delete(storageKey: string): Promise<boolean> {
     return this.getProvider().deleteFile(storageKey);
+  }
+
+  static async readLocalFileDataUrl(storageKey: string, mimeType: string): Promise<string | null> {
+    const provider = this.getProvider();
+    if (provider instanceof LocalStorageProvider) {
+      const buf = await provider.readFileBuffer(storageKey);
+      if (buf) {
+        return `data:${mimeType};base64,${buf.toString('base64')}`;
+      }
+    }
+    return null;
   }
 }
 

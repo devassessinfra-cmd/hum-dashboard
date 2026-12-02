@@ -1688,7 +1688,17 @@ export class CentreService {
 
     let downloadUrl = asset.fileUrl;
     if (asset.storageKey) {
-      downloadUrl = await StorageService.getSignedUrl(asset.storageKey);
+      if (asset.storageProvider === 'local') {
+        const dataUrl = await StorageService.readLocalFileDataUrl(
+          asset.storageKey,
+          asset.mimeType || 'application/octet-stream'
+        );
+        if (dataUrl) {
+          downloadUrl = dataUrl;
+        }
+      } else {
+        downloadUrl = await StorageService.getSignedUrl(asset.storageKey);
+      }
     }
 
     return {
@@ -1980,7 +1990,11 @@ export class CentreService {
     if (!fullCentre.capacity || fullCentre.capacity.examNodes <= 0) {
       throw new Error('Step 1: Declared Total Nodes (capacity) is required.');
     }
-    if (fullCentre.previousExamConducted && !fullCentre.previousEduExam?.trim()) {
+    if (
+      fullCentre.previousExamConducted &&
+      !fullCentre.previousEduExam?.trim() &&
+      !(fullCentre as any).previousExamName?.trim()
+    ) {
       throw new Error('Step 1: Previous Examination details are required when Previous Exam Conducted is Yes.');
     }
 

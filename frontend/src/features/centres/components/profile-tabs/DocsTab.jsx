@@ -9,7 +9,7 @@ export function DocsTab({
   setDocRejectionReason,
 }) {
   return (
-    <div>
+    <div style={{ minWidth: 0, maxWidth: '100%', width: '100%', background: '#ffffff' }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
         <div>
           <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700 }}>Submitted Supporting Documents</h3>
@@ -20,12 +20,23 @@ export function DocsTab({
       </div>
 
       {docs.length === 0 ? (
-        <div className="card" style={{ padding: 32, textAlign: 'center', color: '#64748b' }}>
+        <div className="card" style={{ padding: 32, textAlign: 'center', color: '#64748b', background: '#ffffff' }}>
           No documents have been uploaded for this centre application yet.
         </div>
       ) : (
-        <div className="table-responsive">
-          <table className="table">
+        <div
+          className="table-responsive"
+          style={{
+            width: '100%',
+            maxWidth: '100%',
+            minWidth: 0,
+            overflowX: 'auto',
+            background: '#ffffff',
+            border: '1px solid #e2e8f0',
+            borderRadius: 8,
+          }}
+        >
+          <table className="table" style={{ width: '100%', margin: 0, background: '#ffffff' }}>
             <thead>
               <tr>
                 <th>S. No.</th>
@@ -43,8 +54,8 @@ export function DocsTab({
                 <tr key={doc.id}>
                   <td>{idx + 1}</td>
                   <td>
-                    <strong>{doc.documentName || doc.documentType}</strong>
-                    <div style={{ fontSize: '0.75rem', color: '#64748b' }}>{doc.fileName}</div>
+                    <strong style={{ wordBreak: 'break-word' }}>{doc.documentName || doc.documentType}</strong>
+                    <div style={{ fontSize: '0.75rem', color: '#64748b', wordBreak: 'break-all' }}>{doc.fileName}</div>
                   </td>
                   <td><span className="badge badge-subtle">{doc.documentType}</span></td>
                   <td>v{doc.version}</td>
@@ -74,7 +85,15 @@ export function DocsTab({
                       {doc.fileUrl && (
                         <button
                           className="btn btn-xs btn-secondary"
-                          onClick={() => setPreviewDocUrl(doc.fileUrl)}
+                          onClick={() =>
+                            setPreviewDocUrl({
+                              fileUrl: doc.fileUrl,
+                              fileName: doc.fileName,
+                              mimeType: doc.mimeType,
+                              docId: doc.id,
+                              title: doc.documentName || doc.documentType,
+                            })
+                          }
                           title="Preview Document"
                         >
                           <Eye size={12} />
