@@ -254,10 +254,38 @@ export default function MyCentreProfilePage() {
           setDocuments(c.documents);
         }
 
-        // 4. Infrastructure & Buildings
+        // 4 & 5. Partition Infrastructure (Building/PWD/Server/Safety) vs Power & Network
+        // Prevents stale powerNetwork state from overwriting Submodule 4 fields on saveDraft
         if (c.infrastructure) {
-          setInfrastructure((prev) => ({ ...prev, ...c.infrastructure }));
-          setPowerNetwork((prev) => ({ ...prev, ...c.infrastructure }));
+          const POWER_KEYS = new Set([
+            'electricityConnectionAvailable', 'electricityProvider', 'connectionType',
+            'specifiedConnectionType', 'sanctionedLoadKw', 'avgMonthlyKwh',
+            'electricityBillAvailable', 'upsAvailable', 'upsCapacityKva', 'upsModel',
+            'upsBackupDurationMins', 'gensetAvailable', 'gensetCapacityKva',
+            'generatorFuelType', 'generatorModel', 'backupGensetAvailable',
+            'backupGensetCapacityKva', 'powerBackupSufficient', 'electricianAvailableOnsite',
+            'networkAdminsCount', 'networkAdminsDetails', 'networkAdmins',
+            'coreSwitch1Gbps', 'primaryInternet', 'primaryIspName', 'primaryBandwidthLabel',
+            'backupInternet', 'secondaryIspName', 'secondaryBandwidthLabel',
+            'backupDonglesAvailable', 'extraHardwareAvailable', 'spareHardwareItems',
+            'extraHardwareItems', 'ipScanningAvailable', 'networkDiagramAvailable',
+            'lanType', 'lanSpeed', 'dhcpAvailable', 'dedicatedInternetLine',
+            'secondaryIspAvailable', 'secondaryBandwidthMbps', 'primaryBandwidthMbps',
+            'lanStructured', 'switchType', 'generatorAvailable', 'generatorCapacityKva',
+            'dgFuelArrangement', 'autoSwitchover',
+          ]);
+
+          const buildingPart = {};
+          const powerPart = {};
+          for (const [k, v] of Object.entries(c.infrastructure)) {
+            if (POWER_KEYS.has(k)) {
+              powerPart[k] = v;
+            } else {
+              buildingPart[k] = v;
+            }
+          }
+          setInfrastructure((prev) => ({ ...prev, ...buildingPart }));
+          setPowerNetwork((prev) => ({ ...prev, ...powerPart }));
         }
 
         if (c.buildings && Array.isArray(c.buildings) && c.buildings.length > 0) {

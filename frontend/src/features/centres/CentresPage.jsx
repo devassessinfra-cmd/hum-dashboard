@@ -177,8 +177,10 @@ export default function CentresPage() {
       }
     } catch (err) {
       console.error('Failed to load full centre profile:', err);
-      const found = centres.find((c) => c.id === centreId);
-      setSelectedCentreProfile(found);
+      setToast({
+        message: err?.message || 'Failed to load full centre profile details from server.',
+        type: 'error',
+      });
     } finally {
       setLoadingProfile(false);
     }

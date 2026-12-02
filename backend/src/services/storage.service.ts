@@ -143,19 +143,23 @@ class LocalStorageProvider implements IStorageProvider {
     const safeFieldKey = sanitizeSegment(options.fieldKey, 'asset');
     const storageKey = `centres/${safeCentreId}/${safeEntityType}/${safeFieldKey}_${timestamp}_${hash}${ext}`;
 
-    const targetPath = resolveSafePath(this.baseDir, storageKey);
-    const targetDir = path.dirname(targetPath);
-    if (!fs.existsSync(targetDir)) {
-      fs.mkdirSync(targetDir, { recursive: true });
+    // On Vercel serverless, /tmp is ephemeral across invocations, so persist compressed data URI in DB
+    const isVercelServerless = Boolean(process.env.VERCEL);
+    if (!isVercelServerless) {
+      const targetPath = resolveSafePath(this.baseDir, storageKey);
+      const targetDir = path.dirname(targetPath);
+      if (!fs.existsSync(targetDir)) {
+        fs.mkdirSync(targetDir, { recursive: true });
+      }
+      await fs.promises.writeFile(targetPath, fileBuffer);
     }
-
-    await fs.promises.writeFile(targetPath, fileBuffer);
 
     const originalSizeBytes = fileBuffer.length;
     const finalSizeBytes = fileBuffer.length;
 
-    // Public / API download endpoint route
-    const fileUrl = `/api/v1/storage/${storageKey}`;
+    const fileUrl = isVercelServerless
+      ? `data:${options.mimeType};base64,${fileBuffer.toString('base64')}`
+      : `/api/v1/storage/${storageKey}`;
 
     return {
       storageProvider: 'local',
