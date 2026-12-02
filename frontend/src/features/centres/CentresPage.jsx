@@ -79,6 +79,18 @@ export default function CentresPage() {
   const [selectedCentreProfile, setSelectedCentreProfile] = useState(null);
   const [isEditMode, setIsEditMode] = useState(false);
   const [loadingProfile, setLoadingProfile] = useState(false);
+  const [loadingCentreId, setLoadingCentreId] = useState(null);
+  const [toast, setToast] = useState(null);
+  const toastTimerRef = useRef(null);
+
+  const showToast = useCallback((message, type = 'success') => {
+    if (toastTimerRef.current) clearTimeout(toastTimerRef.current);
+    setToast({ message, type });
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, 4500);
+  }, []);
 
   // Debounce search, state and city inputs
   const searchTimerRef = useRef(null);
@@ -162,8 +174,10 @@ export default function CentresPage() {
 
   // Open Full Centre Profile Modal (View or Edit)
   const handleViewProfile = async (centreId, isEdit = false) => {
+    if (!centreId) return;
     setIsEditMode(isEdit);
     setLoadingProfile(true);
+    setLoadingCentreId(centreId);
     try {
       const profileEndpoint = userRoleNormalized === ROLES.ADMIN
         ? ENDPOINTS.ADMIN.CENTRE_PROFILE(centreId)
@@ -172,17 +186,14 @@ export default function CentresPage() {
       if (res && res.success && res.data) {
         setSelectedCentreProfile(res.data);
       } else {
-        const found = centres.find((c) => c.id === centreId);
-        setSelectedCentreProfile(found);
+        showToast(res?.error?.message || 'Unable to load full centre profile details.', 'error');
       }
     } catch (err) {
       console.error('Failed to load full centre profile:', err);
-      setToast({
-        message: err?.message || 'Failed to load full centre profile details from server.',
-        type: 'error',
-      });
+      showToast(err?.message || 'Failed to load full centre profile details from server.', 'error');
     } finally {
       setLoadingProfile(false);
+      setLoadingCentreId(null);
     }
   };
 
@@ -671,12 +682,14 @@ export default function CentresPage() {
                         <ActionGroup align="center">
                           <ViewAction
                             onClick={() => handleViewProfile(c.id, false)}
-                            tooltip="View Complete Centre Profile"
+                            tooltip={loadingCentreId === c.id ? 'Loading profile...' : 'View Complete Centre Profile'}
+                            disabled={loadingProfile}
                           />
                           {canEdit && (
                             <EditAction
                               onClick={() => handleViewProfile(c.id, true)}
-                              tooltip="Edit Centre Details"
+                              tooltip={loadingCentreId === c.id ? 'Loading editor...' : 'Edit Centre Details'}
+                              disabled={loadingProfile}
                             />
                           )}
                         </ActionGroup>
@@ -752,6 +765,59 @@ export default function CentresPage() {
           </div>
         </div>
       </div>
+
+      {/* ── Toast Feedback ── */}
+      {toast && (
+        <div
+          role="alert"
+          style={{
+            position: 'fixed',
+            top: 24,
+            right: 24,
+            zIndex: 99999,
+            padding: '12px 18px',
+            borderRadius: 8,
+            background: toast.type === 'error' ? '#dc2626' : '#16a34a',
+            color: '#ffffff',
+            boxShadow: '0 10px 24px rgba(0,0,0,0.18)',
+            display: 'flex',
+            alignItems: 'center',
+            gap: 8,
+            fontSize: '0.875rem',
+            fontWeight: 600,
+          }}
+        >
+          {toast.type === 'error' ? <AlertCircle size={16} /> : <CheckCircle2 size={16} />}
+          <span>{toast.message}</span>
+        </div>
+      )}
+
+      {/* ── Instant Loading Modal while Fetching Full Centre Profile ── */}
+      {loadingProfile && !selectedCentreProfile && (
+        <div className="modal-backdrop" style={{ zIndex: 1100 }}>
+          <div
+            className="modal"
+            style={{
+              maxWidth: 420,
+              padding: '28px 24px',
+              background: '#ffffff',
+              textAlign: 'center',
+              display: 'flex',
+              flexDirection: 'column',
+              alignItems: 'center',
+              gap: 12,
+            }}
+          >
+            <Loader2 size={32} className="animate-spin" color="#2563eb" />
+            <div style={{ fontWeight: 700, fontSize: '1rem', color: '#0f172a' }}>
+              {isEditMode ? 'Opening Centre Editor...' : 'Loading Centre Profile...'}
+            </div>
+            <div style={{ fontSize: '0.82rem', color: '#64748b' }}>
+              Fetching details, personnel, documents, and infrastructure from database.
+            </div>
+          </div>
+        </div>
+      )}
 
       {/* ── Centre Full Profile Modal (8-Tab Admin Review) ── */}
       {selectedCentreProfile && (

@@ -277,75 +277,104 @@ export class CentreAdminService {
     adminUserId: string,
     adminEmail: string
   ) {
-    const centre = await prisma.centre.findUnique({
-      where: { id },
-      include: {
-        contacts: true,
-        capacity: true,
-        documents: { orderBy: { createdAt: 'desc' } },
-        infrastructure: true,
-        bankAccount: true,
-        buildings: {
-          orderBy: { buildingOrder: 'asc' },
-          include: {
-            floors: {
-              orderBy: { floorOrder: 'asc' },
-              include: {
-                labs: {
-                  orderBy: { labOrder: 'asc' },
+    const [centre, activityHistory] = await Promise.all([
+      prisma.centre.findUnique({
+        where: { id },
+        include: {
+          contacts: true,
+          capacity: true,
+          documents: {
+            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              centreId: true,
+              documentType: true,
+              documentName: true,
+              fileName: true,
+              fileSize: true,
+              mimeType: true,
+              status: true,
+              remarks: true,
+              rejectionReason: true,
+              version: true,
+              verifiedBy: true,
+              verifiedAt: true,
+              createdAt: true,
+              updatedAt: true,
+            },
+          },
+          infrastructure: true,
+          bankAccount: true,
+          buildings: {
+            orderBy: { buildingOrder: 'asc' },
+            include: {
+              floors: {
+                orderBy: { floorOrder: 'asc' },
+                include: {
+                  labs: {
+                    orderBy: { labOrder: 'asc' },
+                  },
                 },
               },
             },
           },
-        },
-        mediaAssets: {
-          where: { isActive: true },
-          orderBy: { createdAt: 'desc' },
-          select: {
-            id: true,
-            entityType: true,
-            entityId: true,
-            fieldKey: true,
-            assetCategory: true,
-            fileName: true,
-            fileUrl: true,
-            mimeType: true,
-            storageProvider: true,
-            version: true,
-            isActive: true,
-            createdAt: true,
+          mediaAssets: {
+            where: { isActive: true },
+            orderBy: { createdAt: 'desc' },
+            select: {
+              id: true,
+              entityType: true,
+              entityId: true,
+              fieldKey: true,
+              assetCategory: true,
+              fileName: true,
+              mimeType: true,
+              storageProvider: true,
+              version: true,
+              isActive: true,
+              createdAt: true,
+            },
           },
-        },
-        submoduleReviews: {
-          orderBy: [{ submoduleKey: 'asc' }, { sectionKey: 'asc' }],
-        },
-        bookings: { include: { project: { select: { id: true, name: true, projectCode: true } } } },
-        audits: {
-          include: {
-            project: { select: { id: true, name: true, projectCode: true } },
-            auditor: { select: { id: true, name: true, email: true } },
+          submoduleReviews: {
+            orderBy: [{ submoduleKey: 'asc' }, { sectionKey: 'asc' }],
           },
+          bookings: { include: { project: { select: { id: true, name: true, projectCode: true } } } },
+          audits: {
+            include: {
+              project: { select: { id: true, name: true, projectCode: true } },
+              auditor: { select: { id: true, name: true, email: true } },
+            },
+          },
+          blacklists: { where: { isActive: true } },
         },
-        blacklists: { where: { isActive: true } },
-      },
-    });
+      }),
+      prisma.auditLog.findMany({
+        where: {
+          OR: [
+            { entity: 'Centre', entityId: id },
+            { entityId: id },
+          ],
+        },
+        orderBy: { createdAt: 'desc' },
+        take: 50,
+        include: { user: { select: { name: true, role: true } } },
+      }),
+    ]);
 
     if (!centre) {
       throw new Error('Centre not found');
     }
 
-    // Fetch related audit logs for Activity History tab
-    const activityHistory = await prisma.auditLog.findMany({
-      where: {
-        OR: [
-          { entity: 'Centre', entityId: id },
-          { entityId: id },
-        ],
-      },
-      orderBy: { createdAt: 'desc' },
-      take: 50,
-      include: { user: { select: { name: true, role: true } } },
-    });
+    // Attach lazy download URLs so large base64 PDFs/photos never bloat the profile response (Vercel 4.5MB limit)
+    const leanDocuments = (centre.documents || []).map((d: any) => ({
+      ...d,
+      fileUrl: `/api/v1/centre/documents/${d.id}/download`,
+    }));
+
+    const leanMediaAssets = (centre.mediaAssets || []).map((a: any) => ({
+      ...a,
+      fileUrl: `/api/v1/centre/media/${a.id}`,
+    }));
 
     // Resolve contact media attachments from mediaAssets when missing on contact row
     const normPersonType = (pt?: string | null) =>
@@ -374,38 +403,54 @@ export class CentreAdminService {
           : null;
 
       const contactAssets = roleKey
-        ? (centre.mediaAssets || []).filter(
+        ? leanMediaAssets.filter(
             (a: any) => a.entityType === 'CONTACT' && a.entityId === roleKey
           )
         : [];
       const findAssetUrl = (key: string) => {
         const asset = contactAssets.find((a: any) => a.fieldKey === key);
-        return asset ? asset.fileUrl || `/api/v1/centre/media/${asset.id}` : null;
+        return asset ? `/api/v1/centre/media/${asset.id}` : null;
+      };
+      const sanitizeContactUrl = (rawUrl: string | null | undefined, assetKey: string) => {
+        const assetUrl = findAssetUrl(assetKey);
+        if (assetUrl) return assetUrl;
+        if (rawUrl && String(rawUrl).length > 50000) return null;
+        return rawUrl || null;
       };
 
       return {
         ...c,
-        photoUrl: c.photoUrl || findAssetUrl('photo'),
-        idProofUrl: c.idProofUrl || findAssetUrl('idProof'),
-        policeVerificationUrl: c.policeVerificationUrl || findAssetUrl('policeVerification'),
-        tcaLetterUrl: c.tcaLetterUrl || findAssetUrl('tcaLetter'),
+        photoUrl: sanitizeContactUrl(c.photoUrl, 'photo'),
+        idProofUrl: sanitizeContactUrl(c.idProofUrl, 'idProof'),
+        policeVerificationUrl: sanitizeContactUrl(c.policeVerificationUrl, 'policeVerification'),
+        tcaLetterUrl: sanitizeContactUrl(c.tcaLetterUrl, 'tcaLetter'),
       };
     });
 
     // Mask bank account number if not authorized (Admin and Operations see full details)
-    // and resolve bank proof URLs from uploaded documents if missing on bankAccount
+    // and resolve lazy bank proof URLs from uploaded documents
     let bankAccount: any = centre.bankAccount;
     if (bankAccount) {
-      const chequeDoc = (centre.documents || []).find(
+      const chequeDoc = leanDocuments.find(
         (d: any) => String(d.documentType || '').toLowerCase() === 'cancelled_cheque'
       );
-      const passbookDoc = (centre.documents || []).find(
+      const passbookDoc = leanDocuments.find(
         (d: any) => String(d.documentType || '').toLowerCase() === 'bank_passbook'
       );
+      const rawCheque =
+        chequeDoc?.fileUrl ||
+        (bankAccount.cancelledChequeUrl && String(bankAccount.cancelledChequeUrl).length <= 50000
+          ? bankAccount.cancelledChequeUrl
+          : null);
+      const rawPassbook =
+        passbookDoc?.fileUrl ||
+        (bankAccount.passbookUrl && String(bankAccount.passbookUrl).length <= 50000
+          ? bankAccount.passbookUrl
+          : null);
       bankAccount = {
         ...bankAccount,
-        cancelledChequeUrl: bankAccount.cancelledChequeUrl || chequeDoc?.fileUrl || null,
-        passbookUrl: bankAccount.passbookUrl || passbookDoc?.fileUrl || null,
+        cancelledChequeUrl: rawCheque,
+        passbookUrl: rawPassbook,
       };
       if (userRole !== 'ADMIN' && userRole !== 'OPERATIONS') {
         const rawAcc = bankAccount.accountNumber || '';
@@ -418,6 +463,8 @@ export class CentreAdminService {
 
     return {
       ...centre,
+      documents: leanDocuments,
+      mediaAssets: leanMediaAssets,
       contacts: enrichedContacts,
       bankAccount,
       activityHistory,

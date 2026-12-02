@@ -32,7 +32,8 @@ export function DocPreviewModal({ previewUrl, onClose }) {
         let mimeType = input.mimeType;
 
         if (input.assetId || candidateUrl.includes('/api/v1/storage/') || candidateUrl.includes('/api/v1/centre/media/')) {
-          const assetId = input.assetId || input.id;
+          const mediaMatch = candidateUrl.match(/\/api\/v1\/centre\/media\/([^/?]+)/);
+          const assetId = input.assetId || input.id || mediaMatch?.[1];
           if (assetId) {
             const res = await apiClient.get(`/centre/media/${assetId}`);
             if (res && res.success && res.data?.downloadUrl) {
@@ -40,11 +41,15 @@ export function DocPreviewModal({ previewUrl, onClose }) {
               mimeType = res.data.mimeType || mimeType;
             }
           }
-        } else if (input.docId && (!candidateUrl || candidateUrl.startsWith('/api/v1/'))) {
-          const res = await apiClient.get(ENDPOINTS.CENTRE_PORTAL.DOC_DOWNLOAD(input.docId));
-          if (res && res.success && res.data?.fileUrl) {
-            candidateUrl = res.data.fileUrl;
-            mimeType = res.data.mimeType || mimeType;
+        } else if (input.docId || candidateUrl.includes('/api/v1/centre/documents/')) {
+          const docMatch = candidateUrl.match(/\/api\/v1\/centre\/documents\/([^/?]+)/);
+          const docId = input.docId || docMatch?.[1];
+          if (docId) {
+            const res = await apiClient.get(ENDPOINTS.CENTRE_PORTAL.DOC_DOWNLOAD(docId));
+            if (res && res.success && res.data?.fileUrl) {
+              candidateUrl = res.data.fileUrl;
+              mimeType = res.data.mimeType || mimeType;
+            }
           }
         }
 
