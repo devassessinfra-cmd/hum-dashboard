@@ -1,4 +1,4 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
 import {
   Building2, Users, FileText, LayoutGrid, Zap, CreditCard,
   CheckCircle2, AlertCircle, AlertTriangle, ArrowLeft, ArrowRight,
@@ -43,10 +43,13 @@ export default function MyCentreProfilePage() {
 
   // Modals
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+  const [submissionSuccessBanner, setSubmissionSuccessBanner] = useState(null);
   const [previewDoc, setPreviewDoc] = useState(null);
   const [uploadingDocType, setUploadingDocType] = useState(null);
   const [uploadingBankProof, setUploadingBankProof] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
+  const toastTimerRef = useRef(null);
 
   // ── Submodule 1: Basic Information (Zero pre-filled dummy data) ───────────
   const [basicInfo, setBasicInfo] = useState({
@@ -117,14 +120,22 @@ export default function MyCentreProfilePage() {
     proofFileName: '',
   });
 
-  const showNotification = (message, type = 'success') => {
+  const showNotification = (message, type = 'success', durationMs = 4500) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, durationMs);
   };
 
   // ── Load Centre Profile from Server ─────────────────────────────────────────
-  const loadProfile = useCallback(async () => {
-    setLoading(true);
+  const loadProfile = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await apiClient.get(ENDPOINTS.CENTRE_PORTAL.MY_CENTRE);
@@ -214,10 +225,17 @@ export default function MyCentreProfilePage() {
 
         // 2. Personnel
         if (c.contacts && Array.isArray(c.contacts)) {
-          const ownerContact = c.contacts.find((x) => x.personType === 'Owner') || {};
-          const csContact = c.contacts.find((x) => x.personType === 'Centre CS' || x.personType === 'TCA') || {};
-          const itContact = c.contacts.find((x) => x.personType === 'IT Person') || {};
-          const elecContact = c.contacts.find((x) => x.personType === 'Electrician') || {};
+          const normType = (pt) => String(pt || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const ownerContact = c.contacts.find((x) => normType(x.personType) === 'OWNER') || {};
+          const csContact =
+            c.contacts.find((x) =>
+              ['CENTRECS', 'TCA', 'TCACS', 'CS', 'CSTCA', 'CENTREHEADVENUECS', 'CENTRESUPERINTENDENT', 'SUPERINTENDENT'].includes(
+                normType(x.personType)
+              )
+            ) || {};
+          const itContact =
+            c.contacts.find((x) => ['ITPERSON', 'ITLEAD', 'ITADMIN'].includes(normType(x.personType))) || {};
+          const elecContact = c.contacts.find((x) => normType(x.personType) === 'ELECTRICIAN') || {};
 
           setPersonnel({
             owner: { ...ownerContact },
@@ -469,7 +487,7 @@ export default function MyCentreProfilePage() {
   };
 
   // ── Save Draft Operation ──────────────────────────────────────────────────
-  const handleSaveDraft = async () => {
+  const handleSaveDraft = async ({ silent = false } = {}) => {
     setSaving(true);
     setValidationErrors({});
 
@@ -493,7 +511,9 @@ export default function MyCentreProfilePage() {
 
       const res = await apiClient.post(ENDPOINTS.CENTRE_PORTAL.DRAFT, payload);
       if (res && res.success) {
-        showNotification('Centre profile draft saved to database successfully.');
+        if (!silent) {
+          showNotification('Centre profile draft saved to database successfully.');
+        }
         setExistingCentre(res.data);
         if (res.data?.buildings && Array.isArray(res.data.buildings)) {
           setBuildings(res.data.buildings);
@@ -505,7 +525,9 @@ export default function MyCentreProfilePage() {
       }
       return false;
     } catch (err) {
-      showNotification(err.message || 'Failed to save centre draft.', 'error');
+      if (!silent) {
+        showNotification(err.message || 'Failed to save centre draft.', 'error');
+      }
       return false;
     } finally {
       setSaving(false);
@@ -772,19 +794,37 @@ export default function MyCentreProfilePage() {
     }
 
     setSubmitting(true);
+    setSubmitError(null);
     try {
       // 1. Save latest draft
-      await handleSaveDraft();
+      const savedOk = await handleSaveDraft({ silent: true });
+      if (!savedOk) {
+        const msg = 'Could not save your latest draft changes before submitting. Please try again.';
+        setSubmitError(msg);
+        showNotification(msg, 'error');
+        return;
+      }
 
       // 2. Submit application
       const res = await apiClient.post(ENDPOINTS.CENTRE_PORTAL.SUBMIT);
       if (res && res.success) {
-        showNotification('Centre Application submitted for PM & Operations review!', 'success');
+        const confirmMsg =
+          res.data?.message ||
+          'Centre application submitted successfully for PM & Operations review!';
         setShowSubmitModal(false);
-        await loadProfile();
+        setSubmitError(null);
+        setSubmissionSuccessBanner(confirmMsg);
+        showNotification(confirmMsg, 'success', 7000);
+        await loadProfile({ silent: true });
+      } else {
+        const errMsg = res?.error?.message || res?.message || 'Failed to submit centre application.';
+        setSubmitError(errMsg);
+        showNotification(errMsg, 'error');
       }
     } catch (err) {
-      showNotification(err.message || 'Failed to submit centre application.', 'error');
+      const errMsg = err.message || 'Failed to submit centre application.';
+      setSubmitError(errMsg);
+      showNotification(errMsg, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -835,12 +875,12 @@ export default function MyCentreProfilePage() {
             position: 'fixed',
             top: 24,
             right: 24,
-            zIndex: 9999,
+            zIndex: 100000,
             padding: '12px 20px',
             borderRadius: 'var(--radius-md, 8px)',
             background: toast.type === 'error' ? 'var(--color-danger, #dc2626)' : 'var(--color-success, #16a34a)',
             color: '#ffffff',
-            boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
+            boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.15)',
             fontWeight: 600,
             fontSize: '0.875rem',
             display: 'flex',
@@ -850,6 +890,37 @@ export default function MyCentreProfilePage() {
         >
           {toast.type === 'error' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
           {toast.message}
+        </div>
+      )}
+
+      {/* ── Final Submission Confirmation Banner ── */}
+      {submissionSuccessBanner && (
+        <div
+          role="status"
+          style={{
+            padding: '14px 18px',
+            borderRadius: 10,
+            background: '#ecfdf5',
+            border: '1px solid #86efac',
+            color: '#166534',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600, fontSize: '0.9rem' }}>
+            <CheckCircle2 size={18} color="#16a34a" />
+            <span>{submissionSuccessBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSubmissionSuccessBanner(null)}
+            style={{ background: 'transparent', border: 'none', color: '#166534', cursor: 'pointer', padding: 4 }}
+            aria-label="Dismiss confirmation"
+          >
+            <X size={16} />
+          </button>
         </div>
       )}
 
@@ -1205,7 +1276,10 @@ export default function MyCentreProfilePage() {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => setShowSubmitModal(true)}
+                onClick={() => {
+                  setSubmitError(null);
+                  setShowSubmitModal(true);
+                }}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
                 <Send size={14} /> Final Submit Application
@@ -1305,9 +1379,15 @@ export default function MyCentreProfilePage() {
       {/* ── Complete Application Preview & Final Submit Modal ── */}
       <ApplicationPreviewModal
         isOpen={showSubmitModal}
-        onClose={() => setShowSubmitModal(false)}
+        onClose={() => {
+          if (!submitting) {
+            setSubmitError(null);
+            setShowSubmitModal(false);
+          }
+        }}
         onConfirmSubmit={handleFinalSubmit}
         submitting={submitting}
+        submitError={submitError}
         basicInfo={basicInfo}
         personnel={personnel}
         documents={documents}

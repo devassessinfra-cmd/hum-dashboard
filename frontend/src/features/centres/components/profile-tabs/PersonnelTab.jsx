@@ -25,10 +25,11 @@ export function PersonnelTab({
               {p.roleBadge}
             </span>
           </div>
-          {p.data?.fullName ? (
+          {p.data?.fullName || p.data?.contactNumber || p.data?.email ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.875rem' }}>
-              <div><span style={{ color: '#64748b' }}>Name:</span> <strong>{p.data.fullName}</strong></div>
-              <div><span style={{ color: '#64748b' }}>Mobile:</span> {p.data.contactNumber}</div>
+              <div><span style={{ color: '#64748b' }}>Name:</span> <strong>{p.data.fullName || '—'}</strong></div>
+              {p.data.designation && <div><span style={{ color: '#64748b' }}>Designation:</span> {p.data.designation}</div>}
+              <div><span style={{ color: '#64748b' }}>Mobile:</span> {p.data.contactNumber || '—'}</div>
               {p.data.email && <div><span style={{ color: '#64748b' }}>Email:</span> {p.data.email}</div>}
               {p.data.aadhaarNumber && (
                 <div>

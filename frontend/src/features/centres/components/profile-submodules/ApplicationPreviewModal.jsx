@@ -194,6 +194,7 @@ export function ApplicationPreviewModal({
   onClose,
   onConfirmSubmit,
   submitting = false,
+  submitError = null,
   basicInfo = {},
   personnel = {},
   documents = [],
@@ -772,6 +773,26 @@ export function ApplicationPreviewModal({
             flexShrink: 0,
           }}
         >
+          {submitError && (
+            <div
+              role="alert"
+              style={{
+                padding: '10px 14px',
+                borderRadius: 8,
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#b91c1c',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+              <span>{submitError}</span>
+            </div>
+          )}
           <label
             style={{
               display: 'flex',

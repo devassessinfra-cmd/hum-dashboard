@@ -162,11 +162,25 @@ export default function CentreProfileModal({
   const capacity = centre.capacity || {};
   const history = centre.activityHistory || [];
 
-  // Categorize personnel contacts
-  const owner = contacts.find((c) => c.personType === 'Owner') || {};
-  const cs = contacts.find((c) => c.personType === 'Centre Head / Venue CS' || c.personType === 'TCA') || {};
-  const it = contacts.find((c) => c.personType === 'IT Person') || {};
-  const electrician = contacts.find((c) => c.personType === 'Electrician') || {};
+  // Categorize personnel contacts (supporting all CS / TCA / Superintendent variants)
+  const normRole = (pt) => String(pt || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const owner = contacts.find((c) => normRole(c.personType) === 'OWNER') || {};
+  const cs =
+    contacts.find((c) =>
+      [
+        'CENTRECS',
+        'TCA',
+        'TCACS',
+        'CS',
+        'CSTCA',
+        'CENTREHEADVENUECS',
+        'CENTRESUPERINTENDENT',
+        'SUPERINTENDENT',
+      ].includes(normRole(c.personType))
+    ) || {};
+  const it =
+    contacts.find((c) => ['ITPERSON', 'ITLEAD', 'ITADMIN'].includes(normRole(c.personType))) || {};
+  const electrician = contacts.find((c) => normRole(c.personType) === 'ELECTRICIAN') || {};
 
   // Handlers for Admin Operations
   const handleApprove = async () => {

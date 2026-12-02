@@ -246,15 +246,19 @@ export class CentreService {
     ]);
 
     // Mask contacts Aadhaar and resolve contact documents/photos
+    const normPersonType = (pt?: string | null) =>
+      String(pt || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
     const maskedContacts = contacts.map((c) => {
+      const nt = normPersonType(c.personType);
       const roleKey =
-        c.personType === 'Owner' || c.personType === 'OWNER'
+        nt === 'OWNER'
           ? 'owner'
-          : c.personType === 'Centre CS' || c.personType === 'TCA' || c.personType === 'TCA_CS'
+          : ['CENTRECS', 'TCA', 'TCACS', 'CS', 'CSTCA', 'CENTREHEADVENUECS', 'CENTRESUPERINTENDENT', 'SUPERINTENDENT'].includes(nt)
           ? 'cs'
-          : c.personType === 'IT Person' || c.personType === 'IT_PERSON'
+          : ['ITPERSON', 'ITLEAD', 'ITADMIN'].includes(nt)
           ? 'it'
-          : c.personType === 'Electrician' || c.personType === 'ELECTRICIAN'
+          : nt === 'ELECTRICIAN'
           ? 'electrician'
           : null;
 
@@ -497,6 +501,19 @@ export class CentreService {
 
         // 3. Key Personnel (Owner, TCA_CS, IT_PERSON, Electrician)
         if (data.contacts && Array.isArray(data.contacts)) {
+          const csAliases = ['Centre CS', 'TCA', 'TCA_CS', 'CS', 'CS / TCA', 'Centre Head / Venue CS', 'CENTRE_SUPERINTENDENT', 'SUPERINTENDENT'];
+          const ownerAliases = ['Owner', 'OWNER'];
+          const itAliases = ['IT Person', 'IT_PERSON', 'IT Lead', 'IT Admin'];
+          const elecAliases = ['Electrician', 'ELECTRICIAN'];
+          const resolveAliasList = (pt: string) => {
+            const norm = String(pt || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (norm === 'OWNER') return ownerAliases;
+            if (['CENTRECS', 'TCA', 'TCACS', 'CS', 'CSTCA', 'CENTREHEADVENUECS', 'CENTRESUPERINTENDENT', 'SUPERINTENDENT'].includes(norm)) return csAliases;
+            if (['ITPERSON', 'ITLEAD', 'ITADMIN'].includes(norm)) return itAliases;
+            if (norm === 'ELECTRICIAN') return elecAliases;
+            return [pt];
+          };
+
           for (const c of data.contacts) {
             if (!c.personType) continue;
             const hasAnyValue = Boolean(
@@ -506,7 +523,7 @@ export class CentreService {
               (c.aadhaarNumber && String(c.aadhaarNumber).trim())
             );
             const existingContact = await tx.centreContact.findFirst({
-              where: { centreId, personType: c.personType },
+              where: { centreId, personType: { in: resolveAliasList(c.personType) } },
             });
 
             if (!existingContact && !hasAnyValue) {
