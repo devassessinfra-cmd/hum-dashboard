@@ -45,7 +45,7 @@ export class CentreController {
 
   static async uploadChunk(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
-      const result = await CentreService.saveUploadChunk(req.body);
+      const result = await CentreService.saveUploadChunk(req.user!.userId, req.body);
       sendSuccess(res, result, 200, { message: 'Chunk stored successfully' });
     } catch (err: unknown) {
       const msg = err instanceof Error ? err.message : 'Chunk upload failed';

@@ -3,6 +3,9 @@ import { z } from 'zod';
 
 dotenv.config();
 
+const DEV_JWT_FALLBACK =
+  '843798ea96d45ab5846cfa881c8a3ae5dbf270cc74307aad74a701a32ed389289562b383cf31e6bb3f4aa02f8a0ffcf465715118952b7c4fc87a4846b37e11e2';
+
 const envSchema = z
   .object({
     PORT: z.string().default('5000').transform((val) => parseInt(val, 10)),
@@ -20,11 +23,11 @@ const envSchema = z
     // Prisma DATABASE_URL (derived from DB_* if not explicitly defined)
     DATABASE_URL: z.string().optional(),
 
-    // JWT Authentication (secure 64-char default fallback prevents serverless cold-start crashes)
+    // JWT Authentication (explicit secret required in production; dev/test fallback only outside production)
     JWT_SECRET: z
       .string()
       .min(16, 'JWT_SECRET must be at least 16 characters long')
-      .default('843798ea96d45ab5846cfa881c8a3ae5dbf270cc74307aad74a701a32ed389289562b383cf31e6bb3f4aa02f8a0ffcf465715118952b7c4fc87a4846b37e11e2'),
+      .default(DEV_JWT_FALLBACK),
     JWT_EXPIRES_IN: z.string().default('8h'),
 
     // Initial Admin Setup Seed
@@ -95,6 +98,17 @@ if (!parsed.success) {
   envData = envSchema.parse({});
 } else {
   envData = parsed.data;
+}
+
+if (
+  envData.NODE_ENV === 'production' &&
+  (!process.env.JWT_SECRET ||
+    process.env.JWT_SECRET.trim().length < 32 ||
+    process.env.JWT_SECRET === DEV_JWT_FALLBACK)
+) {
+  throw new Error(
+    '[SECURITY] JWT_SECRET must be explicitly configured (>= 32 chars, non-default) in production.'
+  );
 }
 
 export const env = envData;

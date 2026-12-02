@@ -1,6 +1,6 @@
 import { prisma } from '../../config/database.js';
 import { Prisma, Role } from '@prisma/client';
-import { StorageService } from '../../services/storage.service.js';
+import { StorageService, hasValidMagicBytes } from '../../services/storage.service.js';
 import { NotificationService } from '../notifications/notification.service.js';
 import { ReviewSubmoduleInput, UploadMediaAssetInput } from './centre.schemas.js';
 
@@ -1247,21 +1247,25 @@ export class CentreService {
   /**
    * Stores a single upload chunk in MySQL for Vercel-safe (>4.5MB) uploads
    */
-  static async saveUploadChunk(payload: {
-    sessionId: string;
-    chunkIndex: number;
-    totalChunks: number;
-    data: string;
-  }) {
+  static async saveUploadChunk(
+    userId: string,
+    payload: {
+      sessionId: string;
+      chunkIndex: number;
+      totalChunks: number;
+      data: string;
+    }
+  ) {
+    const scopedSessionId = `${userId}:${payload.sessionId}`;
     await prisma.centreUploadChunk.upsert({
       where: {
         sessionId_chunkIndex: {
-          sessionId: payload.sessionId,
+          sessionId: scopedSessionId,
           chunkIndex: payload.chunkIndex,
         },
       },
       create: {
-        sessionId: payload.sessionId,
+        sessionId: scopedSessionId,
         chunkIndex: payload.chunkIndex,
         data: payload.data,
       },
@@ -1278,18 +1282,19 @@ export class CentreService {
   }
 
   /**
-   * Assembles ordered chunks from MySQL and cleans up temporary chunk rows
+   * Assembles ordered chunks from MySQL (scoped to caller userId) and cleans up temporary chunk rows
    */
-  static async assembleUploadChunks(sessionId: string): Promise<string> {
+  static async assembleUploadChunks(userId: string, sessionId: string): Promise<string> {
+    const scopedSessionId = `${userId}:${sessionId}`;
     const chunks = await prisma.centreUploadChunk.findMany({
-      where: { sessionId },
+      where: { sessionId: scopedSessionId },
       orderBy: { chunkIndex: 'asc' },
     });
     if (!chunks || chunks.length === 0) {
       throw new Error('Upload session chunks not found or expired. Please retry upload.');
     }
     const assembled = chunks.map((c) => c.data).join('');
-    await prisma.centreUploadChunk.deleteMany({ where: { sessionId } });
+    await prisma.centreUploadChunk.deleteMany({ where: { sessionId: scopedSessionId } });
     return assembled;
   }
 
@@ -1317,7 +1322,7 @@ export class CentreService {
     }
 
     const resolvedFileUrl = payload.uploadSessionId
-      ? await this.assembleUploadChunks(payload.uploadSessionId)
+      ? await this.assembleUploadChunks(userId, payload.uploadSessionId)
       : payload.fileUrl || '';
 
     if (!resolvedFileUrl) {
@@ -1330,8 +1335,21 @@ export class CentreService {
     }
 
     const allowedMime = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
+    const declaredMime = payload.mimeType || 'application/pdf';
     if (payload.mimeType && !allowedMime.includes(payload.mimeType)) {
       throw new Error('Unsupported file format. Please upload PDF.');
+    }
+
+    if (resolvedFileUrl.startsWith('data:')) {
+      const commaIdx = resolvedFileUrl.indexOf(',');
+      const base64Body = commaIdx >= 0 ? resolvedFileUrl.slice(commaIdx + 1) : '';
+      const decodedBuf = Buffer.from(base64Body, 'base64');
+      if (decodedBuf.length > maxSize) {
+        throw new Error('File size exceeds the 10 MB limit.');
+      }
+      if (!hasValidMagicBytes(decodedBuf, declaredMime)) {
+        throw new Error('File content does not match the declared file format.');
+      }
     }
 
     const existingDoc = await prisma.centreDocument.findFirst({
@@ -1449,7 +1467,7 @@ export class CentreService {
     const resolvedCentreId: string = centreId;
 
     const rawFileUrl = payload.uploadSessionId
-      ? await this.assembleUploadChunks(payload.uploadSessionId)
+      ? await this.assembleUploadChunks(userId, payload.uploadSessionId)
       : payload.fileUrl || '';
 
     if (!rawFileUrl) {

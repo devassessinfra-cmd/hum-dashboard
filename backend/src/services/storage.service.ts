@@ -64,6 +64,64 @@ export interface IStorageProvider {
  * Fallback implementation storing files on the local filesystem.
  * Ready to swap with S3/GCS/R2 drivers via environment configuration.
  */
+const SAFE_EXTENSIONS: Record<string, string> = {
+  'application/pdf': '.pdf',
+  'image/jpeg': '.jpg',
+  'image/jpg': '.jpg',
+  'image/png': '.png',
+};
+
+function sanitizeSegment(raw: string, fallback = 'file'): string {
+  const cleaned = String(raw || '')
+    .replace(/[^a-zA-Z0-9_-]/g, '_')
+    .replace(/^_+|_+$/g, '');
+  return cleaned || fallback;
+}
+
+function resolveSafePath(baseDir: string, storageKey: string): string {
+  const resolvedBase = path.resolve(baseDir);
+  const resolvedTarget = path.resolve(resolvedBase, storageKey);
+  if (resolvedTarget !== resolvedBase && !resolvedTarget.startsWith(resolvedBase + path.sep)) {
+    throw new Error('Invalid storage path: path traversal blocked.');
+  }
+  return resolvedTarget;
+}
+
+/**
+ * Validates actual file magic bytes against declared MIME type
+ */
+export function hasValidMagicBytes(fileBuffer: Buffer, mimeType: string): boolean {
+  if (!fileBuffer || fileBuffer.length < 4) return false;
+  if (mimeType === 'application/pdf') {
+    // %PDF-
+    return (
+      fileBuffer[0] === 0x25 &&
+      fileBuffer[1] === 0x50 &&
+      fileBuffer[2] === 0x44 &&
+      fileBuffer[3] === 0x46
+    );
+  }
+  if (mimeType === 'image/jpeg' || mimeType === 'image/jpg') {
+    // FF D8 FF
+    return fileBuffer[0] === 0xff && fileBuffer[1] === 0xd8 && fileBuffer[2] === 0xff;
+  }
+  if (mimeType === 'image/png') {
+    // 89 50 4E 47 0D 0A 1A 0A
+    return (
+      fileBuffer.length >= 8 &&
+      fileBuffer[0] === 0x89 &&
+      fileBuffer[1] === 0x50 &&
+      fileBuffer[2] === 0x4e &&
+      fileBuffer[3] === 0x47 &&
+      fileBuffer[4] === 0x0d &&
+      fileBuffer[5] === 0x0a &&
+      fileBuffer[6] === 0x1a &&
+      fileBuffer[7] === 0x0a
+    );
+  }
+  return false;
+}
+
 class LocalStorageProvider implements IStorageProvider {
   private baseDir: string;
 
@@ -77,13 +135,15 @@ class LocalStorageProvider implements IStorageProvider {
   }
 
   async uploadFile(fileBuffer: Buffer, options: UploadOptions): Promise<UploadResult> {
-    const ext = path.extname(options.fileName) || (options.mimeType === 'application/pdf' ? '.pdf' : '.jpg');
+    const ext = SAFE_EXTENSIONS[options.mimeType] || '.bin';
     const hash = crypto.randomBytes(8).toString('hex');
     const timestamp = Date.now();
-    const safeBaseName = path.basename(options.fileName, ext).replace(/[^a-zA-Z0-9_-]/g, '_');
-    const storageKey = `centres/${options.centreId}/${options.entityType.toLowerCase()}/${options.fieldKey}_${timestamp}_${hash}${ext}`;
+    const safeCentreId = sanitizeSegment(options.centreId, 'centre');
+    const safeEntityType = sanitizeSegment(options.entityType.toLowerCase(), 'entity');
+    const safeFieldKey = sanitizeSegment(options.fieldKey, 'asset');
+    const storageKey = `centres/${safeCentreId}/${safeEntityType}/${safeFieldKey}_${timestamp}_${hash}${ext}`;
 
-    const targetPath = path.join(this.baseDir, storageKey);
+    const targetPath = resolveSafePath(this.baseDir, storageKey);
     const targetDir = path.dirname(targetPath);
     if (!fs.existsSync(targetDir)) {
       fs.mkdirSync(targetDir, { recursive: true });
@@ -100,7 +160,7 @@ class LocalStorageProvider implements IStorageProvider {
     return {
       storageProvider: 'local',
       storageKey,
-      fileName: options.fileName,
+      fileName: path.basename(options.fileName).replace(/[^a-zA-Z0-9._-]/g, '_'),
       fileUrl,
       mimeType: options.mimeType,
       originalSizeBytes,
@@ -117,7 +177,7 @@ class LocalStorageProvider implements IStorageProvider {
 
   async deleteFile(storageKey: string): Promise<boolean> {
     try {
-      const targetPath = path.join(this.baseDir, storageKey);
+      const targetPath = resolveSafePath(this.baseDir, storageKey);
       if (fs.existsSync(targetPath)) {
         await fs.promises.unlink(targetPath);
         return true;
@@ -188,6 +248,12 @@ export class StorageService {
         error: `Photo file size (${(fileBuffer.length / (1024 * 1024)).toFixed(2)} MB) exceeds 10 MB limit.`,
       };
     }
+    if (!hasValidMagicBytes(fileBuffer, mimeType)) {
+      return {
+        valid: false,
+        error: `File content does not match declared photo format (${mimeType}).`,
+      };
+    }
     return { valid: true };
   }
 
@@ -208,6 +274,12 @@ export class StorageService {
       return {
         valid: false,
         error: `Document file size (${(fileBuffer.length / (1024 * 1024)).toFixed(2)} MB) exceeds 10 MB limit.`,
+      };
+    }
+    if (!hasValidMagicBytes(fileBuffer, mimeType)) {
+      return {
+        valid: false,
+        error: `File content does not match declared PDF format (${mimeType}).`,
       };
     }
     return { valid: true };

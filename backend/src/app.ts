@@ -11,6 +11,11 @@ import { sendError } from './utils/response.js';
 
 export function createApp(): Express {
   const app = express();
+  app.set('trust proxy', 1);
+
+  const allowedOrigins = env.CORS_ORIGIN.split(',')
+    .map((o) => o.trim())
+    .filter(Boolean);
 
   // Security Middlewares
   app.use(helmet());
@@ -19,12 +24,16 @@ export function createApp(): Express {
       origin: (origin, callback) => {
         // Allow requests with no origin (like mobile apps, curl, or server-to-server)
         if (!origin) return callback(null, true);
+        const isDevWildcard = env.NODE_ENV !== 'production' && env.CORS_ORIGIN === '*';
+        const isDevLocal =
+          env.NODE_ENV !== 'production' &&
+          (origin === 'http://localhost:5173' || origin === 'http://127.0.0.1:5173');
         if (
-          origin === env.CORS_ORIGIN ||
-          origin === 'http://localhost:5173' ||
-          origin === 'http://127.0.0.1:5173' ||
-          origin.endsWith('.vercel.app') ||
-          env.CORS_ORIGIN === '*'
+          isDevWildcard ||
+          isDevLocal ||
+          allowedOrigins.includes(origin) ||
+          (env.FRONTEND_URL && origin === env.FRONTEND_URL) ||
+          origin.endsWith('.vercel.app')
         ) {
           return callback(null, true);
         }
