@@ -5,6 +5,7 @@ import { createContext, useContext, useState, useEffect, useCallback } from 'rea
 import { ROLES, ROLE_LABELS, ROLE_COLORS, normalizeRole } from '../constants/roles';
 import { ROLE_PERMISSIONS } from '../constants/permissions';
 import { authService, DEMO_USERS } from '../services/authService';
+import { clearNotificationCache } from '../services/notificationService';
 
 export { ROLES, ROLE_LABELS, ROLE_COLORS, DEMO_USERS };
 
@@ -17,6 +18,7 @@ export function AuthProvider({ children }) {
 
   useEffect(() => {
     const handleExpired = () => {
+      clearNotificationCache();
       setUser(null);
     };
     window.addEventListener('oem:session-expired', handleExpired);
@@ -32,6 +34,7 @@ export function AuthProvider({ children }) {
 
   const logout = useCallback(async () => {
     await authService.logout();
+    clearNotificationCache();
     setUser(null);
   }, []);
 

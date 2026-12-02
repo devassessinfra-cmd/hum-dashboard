@@ -12,6 +12,7 @@ export function Submodule2Personnel({
   reviewStatus = 'NOT_STARTED',
   reworkReason = '',
   onUploadMedia,
+  onViewDocument,
   validationErrors = {},
 }) {
   const isRework = reviewStatus === 'REWORK_REQUIRED';
@@ -455,9 +456,21 @@ export function Submodule2Personnel({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
                   <span>ID Proof Uploaded</span>
-                  <a href={owner.idProofUrl} target="_blank" rel="noreferrer" className="btn btn-xs btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onViewDocument?.({
+                        documentName: 'Owner ID Proof',
+                        fileName: 'owner_id_proof.pdf',
+                        fileUrl: owner.idProofUrl,
+                        mimeType: 'application/pdf',
+                      })
+                    }
+                    className="btn btn-xs btn-secondary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
                     <Eye size={12} /> View
-                  </a>
+                  </button>
                   {!isReadOnly && (
                     <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
                       Replace
@@ -516,9 +529,21 @@ export function Submodule2Personnel({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
                   <span>Police Verification Uploaded</span>
-                  <a href={owner.policeVerificationUrl} target="_blank" rel="noreferrer" className="btn btn-xs btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onViewDocument?.({
+                        documentName: 'Owner Police Verification',
+                        fileName: 'owner_police_verification.pdf',
+                        fileUrl: owner.policeVerificationUrl,
+                        mimeType: 'application/pdf',
+                      })
+                    }
+                    className="btn btn-xs btn-secondary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
                     <Eye size={12} /> View
-                  </a>
+                  </button>
                   {!isReadOnly && (
                     <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
                       Replace
@@ -738,9 +763,21 @@ export function Submodule2Personnel({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
                   <span>ID Proof Uploaded</span>
-                  <a href={cs.idProofUrl} target="_blank" rel="noreferrer" className="btn btn-xs btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onViewDocument?.({
+                        documentName: 'Centre Superintendent ID Proof',
+                        fileName: 'cs_id_proof.pdf',
+                        fileUrl: cs.idProofUrl,
+                        mimeType: 'application/pdf',
+                      })
+                    }
+                    className="btn btn-xs btn-secondary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
                     <Eye size={12} /> View
-                  </a>
+                  </button>
                   {!isReadOnly && (
                     <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
                       Replace
@@ -860,9 +897,21 @@ export function Submodule2Personnel({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
                   <span>Police Verification Uploaded</span>
-                  <a href={cs.policeVerificationUrl} target="_blank" rel="noreferrer" className="btn btn-xs btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onViewDocument?.({
+                        documentName: 'Centre Superintendent Police Verification',
+                        fileName: 'cs_police_verification.pdf',
+                        fileUrl: cs.policeVerificationUrl,
+                        mimeType: 'application/pdf',
+                      })
+                    }
+                    className="btn btn-xs btn-secondary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
                     <Eye size={12} /> View
-                  </a>
+                  </button>
                   {!isReadOnly && (
                     <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
                       Replace
@@ -921,9 +970,21 @@ export function Submodule2Personnel({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
                   <span>Authorized Letter Uploaded</span>
-                  <a href={cs.tcaLetterUrl || cs.tcaAuthorizationLetterUrl} target="_blank" rel="noreferrer" className="btn btn-xs btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onViewDocument?.({
+                        documentName: 'TCA Authorization Letter',
+                        fileName: 'tca_authorization_letter.pdf',
+                        fileUrl: cs.tcaLetterUrl || cs.tcaAuthorizationLetterUrl,
+                        mimeType: 'application/pdf',
+                      })
+                    }
+                    className="btn btn-xs btn-secondary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
                     <Eye size={12} /> View
-                  </a>
+                  </button>
                   {!isReadOnly && (
                     <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
                       Replace
@@ -1143,9 +1204,21 @@ export function Submodule2Personnel({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
                   <span>ID Proof Uploaded</span>
-                  <a href={it.idProofUrl} target="_blank" rel="noreferrer" className="btn btn-xs btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onViewDocument?.({
+                        documentName: 'IT Person ID Proof',
+                        fileName: 'it_id_proof.pdf',
+                        fileUrl: it.idProofUrl,
+                        mimeType: 'application/pdf',
+                      })
+                    }
+                    className="btn btn-xs btn-secondary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
                     <Eye size={12} /> View
-                  </a>
+                  </button>
                   {!isReadOnly && (
                     <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
                       Replace
@@ -1265,9 +1338,21 @@ export function Submodule2Personnel({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
                   <span>Police Verification Uploaded</span>
-                  <a href={it.policeVerificationUrl} target="_blank" rel="noreferrer" className="btn btn-xs btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onViewDocument?.({
+                        documentName: 'IT Person Police Verification',
+                        fileName: 'it_police_verification.pdf',
+                        fileUrl: it.policeVerificationUrl,
+                        mimeType: 'application/pdf',
+                      })
+                    }
+                    className="btn btn-xs btn-secondary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
                     <Eye size={12} /> View
-                  </a>
+                  </button>
                   {!isReadOnly && (
                     <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
                       Replace
@@ -1469,9 +1554,21 @@ export function Submodule2Personnel({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
                   <span>ID Proof Uploaded</span>
-                  <a href={electrician.idProofUrl} target="_blank" rel="noreferrer" className="btn btn-xs btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onViewDocument?.({
+                        documentName: 'Electrician ID Proof',
+                        fileName: 'electrician_id_proof.pdf',
+                        fileUrl: electrician.idProofUrl,
+                        mimeType: 'application/pdf',
+                      })
+                    }
+                    className="btn btn-xs btn-secondary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
                     <Eye size={12} /> View
-                  </a>
+                  </button>
                   {!isReadOnly && (
                     <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
                       Replace
@@ -1531,9 +1628,21 @@ export function Submodule2Personnel({
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
                   <span>Police Verification Uploaded</span>
-                  <a href={electrician.policeVerificationUrl} target="_blank" rel="noreferrer" className="btn btn-xs btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                  <button
+                    type="button"
+                    onClick={() =>
+                      onViewDocument?.({
+                        documentName: 'Electrician Police Verification',
+                        fileName: 'electrician_police_verification.pdf',
+                        fileUrl: electrician.policeVerificationUrl,
+                        mimeType: 'application/pdf',
+                      })
+                    }
+                    className="btn btn-xs btn-secondary"
+                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                  >
                     <Eye size={12} /> View
-                  </a>
+                  </button>
                   {!isReadOnly && (
                     <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
                       Replace

@@ -6,6 +6,7 @@ import { LoginInput, RegisterFromInviteInput } from './auth.schemas.js';
 import { Role } from '@prisma/client';
 import { CentreService } from '../centre/centre.service.js';
 import { NotificationService } from '../../services/notification.service.js';
+import { NotificationService as InAppNotificationService } from '../notifications/notification.service.js';
 import { env } from '../../config/env.js';
 
 export class AuthService {
@@ -432,6 +433,16 @@ export class AuthService {
           .catch((err) => {
             console.error('[REGISTER:OTP:EMAIL:ERROR]', err);
           });
+
+        // Notify Admin/PM/Ops that a centre invite has been accepted
+        await InAppNotificationService.notifyRole({
+          roles: [Role.ADMIN, Role.PM, Role.OPERATIONS],
+          category: 'ONBOARDING',
+          title: 'Centre Invite Accepted',
+          message: `${input.centreName.trim()} (${cleanEmail}) accepted the sign-up invitation and started registration.`,
+          actionUrl: '/admin/centres',
+          entityId: txResult?.centreId ?? null,
+        });
 
         return txResult;
       } catch (err: any) {

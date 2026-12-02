@@ -245,6 +245,35 @@ export const LAN_TYPES = [
   'LAN'
 ];
 
+export const BANDWIDTH_OPTIONS = [
+  '10 Mbps',
+  '20 Mbps',
+  '50 Mbps',
+  '100 Mbps',
+  '200 Mbps',
+  '500 Mbps',
+  '1 Gbps',
+  'Other'
+];
+
+export const ARRANGEMENT_TIME_OPTIONS = [
+  'Within 1 Hour',
+  'Within 2 Hours',
+  'Within 4 Hours',
+  'Same Day',
+  'Next Day',
+  'Other'
+];
+
+export const SPARE_HARDWARE_OPTIONS = [
+  'Extra Switch',
+  'Patch Cables',
+  'Crimping Tool',
+  'LAN Cable',
+  'Router',
+  'Other'
+];
+
 export const BUILDING_TYPES = [
   'Independent Building',
   'Commercial Building',

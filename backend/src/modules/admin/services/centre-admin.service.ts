@@ -1,5 +1,6 @@
 import { prisma } from '../../../config/database.js';
-import { Prisma } from '@prisma/client';
+import { Prisma, Role } from '@prisma/client';
+import { NotificationService } from '../../notifications/notification.service.js';
 
 export class CentreAdminService {
   static async listCentres(params: {
@@ -348,8 +349,8 @@ export class CentreAdminService {
       throw new Error('Rejection reason is mandatory when rejecting a document');
     }
 
-    return prisma.$transaction(async (tx) => {
-      const updated = await tx.centreDocument.update({
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.centreDocument.update({
         where: { id: documentId },
         data: {
           status,
@@ -371,8 +372,22 @@ export class CentreAdminService {
         },
       });
 
-      return updated;
+      return saved;
     });
+
+    await NotificationService.notifyCentreUsers({
+      centreId,
+      category: 'ONBOARDING',
+      title: status === 'Verified' ? 'Document Verified' : 'Document Clarification / Rejected',
+      message:
+        status === 'Verified'
+          ? `Document "${doc.documentName || doc.documentType}" has been verified.`
+          : `Document "${doc.documentName || doc.documentType}" requires attention: ${rejectionReason}`,
+      actionUrl: '/centre/profile',
+      entityId: documentId,
+    });
+
+    return updated;
   }
 
   // ── Verify or Reject Bank Account Details ─────────────────────────────────
@@ -393,8 +408,8 @@ export class CentreAdminService {
       throw new Error('Rejection reason is mandatory when rejecting bank details');
     }
 
-    return prisma.$transaction(async (tx) => {
-      const updated = await tx.centreBankAccount.update({
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.centreBankAccount.update({
         where: { centreId },
         data: {
           verificationStatus: status,
@@ -417,8 +432,22 @@ export class CentreAdminService {
         },
       });
 
-      return updated;
+      return saved;
     });
+
+    await NotificationService.notifyCentreUsers({
+      centreId,
+      category: 'ONBOARDING',
+      title: status === 'Verified' ? 'Bank Details Verified' : 'Bank Details Rejected',
+      message:
+        status === 'Verified'
+          ? 'Your centre bank account has been verified and marked payment-eligible.'
+          : `Bank details rejected: ${rejectionReason}`,
+      actionUrl: '/centre/profile',
+      entityId: centreId,
+    });
+
+    return updated;
   }
 
   // ── Approve Centre Application ───────────────────────────────────────────
@@ -433,8 +462,8 @@ export class CentreAdminService {
     });
     if (!centre) throw new Error('Centre not found');
 
-    return prisma.$transaction(async (tx) => {
-      const updated = await tx.centre.update({
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.centre.update({
         where: { id: centreId },
         data: {
           centreStatus: 'Ready to Book',
@@ -454,8 +483,19 @@ export class CentreAdminService {
         },
       });
 
-      return updated;
+      return saved;
     });
+
+    await NotificationService.notifyCentreUsers({
+      centreId,
+      category: 'ONBOARDING',
+      title: 'Centre Profile Approved',
+      message: `Congratulations! ${centre.centreName} (${centre.centreCode}) has been approved and is now Ready to Book.`,
+      actionUrl: '/centre/profile',
+      entityId: centreId,
+    });
+
+    return updated;
   }
 
   // ── Reject Centre Application ────────────────────────────────────────────
@@ -472,8 +512,8 @@ export class CentreAdminService {
     const centre = await prisma.centre.findUnique({ where: { id: centreId } });
     if (!centre) throw new Error('Centre not found');
 
-    return prisma.$transaction(async (tx) => {
-      const updated = await tx.centre.update({
+    const updated = await prisma.$transaction(async (tx) => {
+      const saved = await tx.centre.update({
         where: { id: centreId },
         data: {
           centreStatus: 'Rejected',
@@ -492,8 +532,19 @@ export class CentreAdminService {
         },
       });
 
-      return updated;
+      return saved;
     });
+
+    await NotificationService.notifyCentreUsers({
+      centreId,
+      category: 'ONBOARDING',
+      title: 'Centre Application Rejected',
+      message: `Your application for ${centre.centreName} was rejected: ${reason}`,
+      actionUrl: '/centre/profile',
+      entityId: centreId,
+    });
+
+    return updated;
   }
 
   // ── Assign Auditor to Centre ─────────────────────────────────────────────
@@ -514,7 +565,7 @@ export class CentreAdminService {
     const firstProject = await prisma.project.findFirst({ select: { id: true } });
     if (!firstProject) throw new Error('At least one examination project must exist to assign an auditor');
 
-    return prisma.$transaction(async (tx) => {
+    const result = await prisma.$transaction(async (tx) => {
       const assignmentCode = `AUD-${Date.now().toString().slice(-6)}`;
       const assignment = await tx.auditAssignment.create({
         data: {
@@ -546,6 +597,27 @@ export class CentreAdminService {
 
       return { assignment, centre: updated };
     });
+
+    await Promise.all([
+      NotificationService.notifyUser({
+        userId: auditorId,
+        category: 'ONBOARDING',
+        title: 'New Centre Audit Assigned',
+        message: `You have been assigned to audit ${centre.centreName} (${centre.centreCode}).`,
+        actionUrl: '/auditor/audits',
+        entityId: result.assignment.id,
+      }),
+      NotificationService.notifyCentreUsers({
+        centreId,
+        category: 'ONBOARDING',
+        title: 'Auditor Assigned to Your Centre',
+        message: `Auditor ${auditor.name} has been assigned to inspect ${centre.centreName}.`,
+        actionUrl: '/centre/profile',
+        entityId: centreId,
+      }),
+    ]);
+
+    return result;
   }
 
   // ── 5. Eligibility & Blacklist Oversight ─────────────────────────────────

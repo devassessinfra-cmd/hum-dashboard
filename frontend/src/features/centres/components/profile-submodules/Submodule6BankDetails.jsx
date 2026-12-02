@@ -10,6 +10,7 @@ export function Submodule6BankDetails({
   reviewStatus = 'NOT_STARTED',
   reworkReason = '',
   onUploadProof,
+  onViewDocument,
   uploadingProof = false,
   validationErrors = {},
 }) {
@@ -206,10 +207,11 @@ export function Submodule6BankDetails({
             <select
               id="bankName"
               className="form-control"
-              value={bank.bankName || 'State Bank of India'}
+              value={bank.bankName || ''}
               onChange={(e) => handleChange('bankName', e.target.value)}
               disabled={isReadOnly}
             >
+              <option value="">Select Bank</option>
               {MAJOR_BANKS.map((b) => (
                 <option key={b} value={b}>{b}</option>
               ))}
@@ -239,10 +241,17 @@ export function Submodule6BankDetails({
             <select
               id="accountType"
               className="form-control"
-              value={bank.accountType?.includes('Savings') ? 'Savings' : 'Current'}
+              value={
+                bank.accountType
+                  ? bank.accountType.includes('Savings')
+                    ? 'Savings'
+                    : 'Current'
+                  : ''
+              }
               onChange={(e) => handleChange('accountType', e.target.value)}
               disabled={isReadOnly}
             >
+              <option value="">Select Account Type</option>
               {BANK_ACCOUNT_TYPES.map((type) => (
                 <option key={type} value={type}>{type}</option>
               ))}
@@ -319,21 +328,6 @@ export function Submodule6BankDetails({
               required
             />
           </div>
-
-          <div className="form-group" style={{ gridColumn: '1 / -1' }}>
-            <label className="form-label" htmlFor="branchAddress">
-              Bank Branch Postal Address
-            </label>
-            <input
-              id="branchAddress"
-              type="text"
-              className="form-control"
-              value={bank.branchAddress || ''}
-              onChange={(e) => handleChange('branchAddress', e.target.value)}
-              placeholder="Branch address, City, District"
-              disabled={isReadOnly}
-            />
-          </div>
         </div>
 
         {/* ── Cancelled Cheque & Bank Passbook Uploads (FRD Sec. 11) ── */}
@@ -370,15 +364,20 @@ export function Submodule6BankDetails({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, alignSelf: 'flex-start' }}>
               {bank.cancelledChequeUrl && (
-                <a
-                  href={bank.cancelledChequeUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() =>
+                    onViewDocument?.({
+                      documentName: 'Cancelled Cheque',
+                      fileName: bank.proofFileName || 'cancelled_cheque.pdf',
+                      fileUrl: bank.cancelledChequeUrl,
+                    })
+                  }
                   className="btn btn-xs btn-secondary"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 >
                   <Eye size={12} /> View
-                </a>
+                </button>
               )}
 
               {!isReadOnly && (
@@ -441,15 +440,20 @@ export function Submodule6BankDetails({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 10, alignSelf: 'flex-start' }}>
               {bank.bankPassbookUrl && (
-                <a
-                  href={bank.bankPassbookUrl}
-                  target="_blank"
-                  rel="noreferrer"
+                <button
+                  type="button"
+                  onClick={() =>
+                    onViewDocument?.({
+                      documentName: 'Bank Passbook',
+                      fileName: bank.passbookFileName || 'bank_passbook.pdf',
+                      fileUrl: bank.bankPassbookUrl,
+                    })
+                  }
                   className="btn btn-xs btn-secondary"
                   style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
                 >
                   <Eye size={12} /> View
-                </a>
+                </button>
               )}
 
               {!isReadOnly && (

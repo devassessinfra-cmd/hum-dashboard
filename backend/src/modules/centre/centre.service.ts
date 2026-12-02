@@ -1,6 +1,7 @@
 import { prisma } from '../../config/database.js';
 import { Prisma, Role } from '@prisma/client';
 import { StorageService } from '../../services/storage.service.js';
+import { NotificationService } from '../notifications/notification.service.js';
 import { ReviewSubmoduleInput, UploadMediaAssetInput } from './centre.schemas.js';
 
 export function normalizeCentreType(type?: string | null): 'TRUST_SOCIETY' | 'PARTNERSHIP_FIRM' | 'PROPRIETORSHIP' {
@@ -293,8 +294,8 @@ export class CentreService {
 
     return {
       ...centre,
-      centreType: normalizeCentreType(centre.organizationType),
-      centre_type: normalizeCentreType(centre.organizationType),
+      centreType: centre.organizationType ? normalizeCentreType(centre.organizationType) : null,
+      centre_type: centre.organizationType ? normalizeCentreType(centre.organizationType) : null,
       centreOfficialEmail: centre.centreOfficialEmail || centre.officialEmail,
       officialEmail: centre.officialEmail || centre.centreOfficialEmail,
       centreOfficialMobile: centre.officialMobile,
@@ -334,7 +335,7 @@ export class CentreService {
             const centreData: Prisma.CentreCreateInput = {
               centreCode,
               userId,
-              centreName: data.centreName || 'Draft Centre Application',
+              centreName: data.centreName ?? '',
               centreCategory: data.centreCategory || null,
               customCentreCategory: data.customCentreCategory || null,
               regionId: data.regionId || null,
@@ -348,8 +349,8 @@ export class CentreService {
               pincode: data.pincode || '',
               eduCode: data.eduCode || null,
               tcCode: data.tcCode || null,
-              venueStatus: data.venueStatus || 'Old',
-              previousExamConducted: Boolean(data.previousExamConducted),
+              venueStatus: data.venueStatus || null,
+              previousExamConducted: toNullableBool(data.previousExamConducted),
               previousEduExam: data.previousEduExam || null,
               previousExamName: data.previousExamName || null,
               previousExamDate: data.previousExamDate ? new Date(data.previousExamDate) : null,
@@ -369,21 +370,21 @@ export class CentreService {
               railwayStationDistanceKm: data.railwayStationDistanceKm !== undefined && data.railwayStationDistanceKm !== '' ? Number(data.railwayStationDistanceKm) : null,
               railwayStationName: data.railwayStationName || null,
               mainRoadDistanceKm: data.mainRoadDistanceKm !== undefined && data.mainRoadDistanceKm !== '' ? Number(data.mainRoadDistanceKm) : null,
-              signBoardsAvailable: Boolean(data.signBoardsAvailable),
-              hotelsNearby: Boolean(data.hotelsNearby),
-              nearestHotelDistanceKm: data.nearestHotelDistanceKm !== undefined ? Number(data.nearestHotelDistanceKm) : null,
-              canteenAvailable: Boolean(data.canteenAvailable),
-              canteenFoodForStaff: Boolean(data.canteenFoodForStaff),
-              foodForTestingDays: Boolean(data.foodForTestingDays),
-              foodForMockDays: Boolean(data.foodForMockDays),
-              outsideFoodPossible: Boolean(data.outsideFoodPossible),
+              signBoardsAvailable: toNullableBool(data.signBoardsAvailable),
+              hotelsNearby: toNullableBool(data.hotelsNearby),
+              nearestHotelDistanceKm: data.nearestHotelDistanceKm !== undefined && data.nearestHotelDistanceKm !== '' ? Number(data.nearestHotelDistanceKm) : null,
+              canteenAvailable: toNullableBool(data.canteenAvailable),
+              canteenFoodForStaff: toNullableBool(data.canteenFoodForStaff),
+              foodForTestingDays: toNullableBool(data.foodForTestingDays),
+              foodForMockDays: toNullableBool(data.foodForMockDays),
+              outsideFoodPossible: toNullableBool(data.outsideFoodPossible),
               outsideFoodDetails: data.outsideFoodDetails || null,
               remarks: data.remarks || null,
               organizationType: (
                 data.centreType === 'PARTNERSHIP_FIRM' || data.centre_type === 'PARTNERSHIP_FIRM' ? 'Partnership' :
                 data.centreType === 'PROPRIETORSHIP' || data.centre_type === 'PROPRIETORSHIP' ? 'Proprietorship' :
                 data.centreType === 'TRUST_SOCIETY' || data.centre_type === 'TRUST_SOCIETY' ? 'Trust/Society' :
-                data.organizationType || 'Trust'
+                data.organizationType || null
               ),
               centreStatus: centre?.centreStatus === 'Registered' ? 'Registered' : 'Draft',
             };
@@ -498,9 +499,19 @@ export class CentreService {
         if (data.contacts && Array.isArray(data.contacts)) {
           for (const c of data.contacts) {
             if (!c.personType) continue;
+            const hasAnyValue = Boolean(
+              (c.fullName && String(c.fullName).trim()) ||
+              (c.contactNumber && String(c.contactNumber).trim()) ||
+              (c.email && String(c.email).trim()) ||
+              (c.aadhaarNumber && String(c.aadhaarNumber).trim())
+            );
             const existingContact = await tx.centreContact.findFirst({
               where: { centreId, personType: c.personType },
             });
+
+            if (!existingContact && !hasAnyValue) {
+              continue;
+            }
 
             if (existingContact) {
               await tx.centreContact.update({
@@ -614,43 +625,55 @@ export class CentreService {
               serverRoomCctvAvailable: toNullableBool(inf.serverRoomCctvAvailable),
               serverRoomCctvCount: toNullableInt(inf.serverRoomCctvCount),
               // Extended Power & Generators
+              electricityConnectionAvailable: toNullableBool(inf.electricityConnectionAvailable),
               electricityProvider: inf.electricityProvider || null,
               connectionType: inf.connectionType || null,
-              sanctionedLoadKw: inf.sanctionedLoadKw !== undefined ? Number(inf.sanctionedLoadKw) : null,
-              avgMonthlyKwh: inf.avgMonthlyKwh !== undefined ? Number(inf.avgMonthlyKwh) : null,
-              upsAvailable: Boolean(inf.upsAvailable),
-              upsCapacityKva: inf.upsCapacityKva ? Number(inf.upsCapacityKva) : null,
+              specifiedConnectionType: inf.specifiedConnectionType || null,
+              sanctionedLoadKw: toNullableFloat(inf.sanctionedLoadKw),
+              avgMonthlyKwh: toNullableFloat(inf.avgMonthlyKwh),
+              electricityBillAvailable: toNullableBool(inf.electricityBillAvailable),
+              upsAvailable: toNullableBool(inf.upsAvailable),
+              upsCapacityKva: toNullableFloat(inf.upsCapacityKva),
               upsModel: inf.upsModel || null,
-              upsBackupDurationMins: inf.upsBackupDurationMins ? Number(inf.upsBackupDurationMins) : null,
-              gensetAvailable: Boolean(inf.gensetAvailable),
-              gensetCapacityKva: inf.gensetCapacityKva ? Number(inf.gensetCapacityKva) : null,
+              upsBackupDurationMins: toNullableInt(inf.upsBackupDurationMins),
+              gensetAvailable: toNullableBool(inf.gensetAvailable),
+              gensetCapacityKva: toNullableFloat(inf.gensetCapacityKva),
               generatorFuelType: inf.generatorFuelType || null,
               generatorModel: inf.generatorModel || null,
-              generatorAutoSwitchover: Boolean(inf.generatorAutoSwitchover),
-              backupGensetAvailable: Boolean(inf.backupGensetAvailable),
-              backupGensetCapacityKva: inf.backupGensetCapacityKva ? Number(inf.backupGensetCapacityKva) : null,
+              generatorAutoSwitchover: toNullableBool(inf.generatorAutoSwitchover),
+              backupGensetAvailable: toNullableBool(inf.backupGensetAvailable),
+              backupGensetCapacityKva: toNullableFloat(inf.backupGensetCapacityKva),
               backupGeneratorFuelType: inf.backupGeneratorFuelType || null,
               backupGeneratorModel: inf.backupGeneratorModel || null,
-              electricianAvailableOnsite: Boolean(inf.electricianAvailableOnsite),
-              electricianArrangementSlaHours: inf.electricianArrangementSlaHours ? Number(inf.electricianArrangementSlaHours) : null,
+              powerBackupSufficient: toNullableBool(inf.powerBackupSufficient),
+              electricianAvailableOnsite: toNullableBool(inf.electricianAvailableOnsite),
+              electricianArrangementSlaHours: toNullableInt(inf.electricianArrangementSlaHours),
+              electricianArrangementTime: inf.electricianArrangementTime || null,
+              electricianArrangementRemarks: inf.electricianArrangementRemarks || null,
+              powerBackupRemarks: inf.powerBackupRemarks || null,
               // Extended Network & LAN
-              coreSwitch1Gbps: Boolean(inf.coreSwitch1Gbps),
-              primaryInternet: Boolean(inf.primaryInternet),
-              backupInternet: Boolean(inf.backupInternet),
+              coreSwitch1Gbps: toNullableBool(inf.coreSwitch1Gbps),
+              primaryInternet: toNullableBool(inf.primaryInternet),
+              backupInternet: toNullableBool(inf.backupInternet),
               primaryIspName: inf.primaryIspName || null,
-              primaryIspBandwidthMbps: inf.primaryIspBandwidthMbps !== undefined ? Number(inf.primaryIspBandwidthMbps) : null,
+              primaryIspBandwidthMbps: toNullableFloat(inf.primaryIspBandwidthMbps),
+              primaryBandwidthLabel: inf.primaryBandwidthLabel || null,
               secondaryIspName: inf.secondaryIspName || null,
-              secondaryIspBandwidthMbps: inf.secondaryIspBandwidthMbps !== undefined ? Number(inf.secondaryIspBandwidthMbps) : null,
-              backupDonglesAvailable: Boolean(inf.backupDonglesAvailable),
-              backupDonglesCount: inf.backupDonglesCount ? Number(inf.backupDonglesCount) : null,
+              secondaryIspBandwidthMbps: toNullableFloat(inf.secondaryIspBandwidthMbps),
+              secondaryBandwidthLabel: inf.secondaryBandwidthLabel || null,
+              backupDonglesAvailable: toNullableBool(inf.backupDonglesAvailable),
+              backupDonglesCount: toNullableInt(inf.backupDonglesCount),
               backupDonglesDetails: inf.backupDonglesDetails || null,
-              networkAdminsCount: inf.networkAdminsCount ? Number(inf.networkAdminsCount) : 0,
+              networkAdminsCount: toNullableInt(inf.networkAdminsCount),
               networkAdminsDetails: inf.networkAdminsDetails || null,
+              extraHardwareAvailable: toNullableBool(inf.extraHardwareAvailable),
               spareHardwareItems: inf.spareHardwareItems || null,
-              spareArrangementTimeHours: inf.spareArrangementTimeHours ? Number(inf.spareArrangementTimeHours) : null,
+              spareArrangeShortNotice: toNullableBool(inf.spareArrangeShortNotice),
+              spareArrangementTimeHours: toNullableInt(inf.spareArrangementTimeHours),
+              spareArrangementTimeLabel: inf.spareArrangementTimeLabel || null,
               switchType: inf.switchType || null,
-              ipScanningAvailable: Boolean(inf.ipScanningAvailable),
-              networkDiagramAvailable: Boolean(inf.networkDiagramAvailable),
+              ipScanningAvailable: toNullableBool(inf.ipScanningAvailable),
+              networkDiagramAvailable: toNullableBool(inf.networkDiagramAvailable),
               lanType: inf.lanType || null,
               // Safety & Medical
               noOfFireExtinguishers: toNullableInt(inf.noOfFireExtinguishers),
@@ -721,44 +744,56 @@ export class CentreService {
               serverRoomCctvAvailable: toNullableBoolUpdate(inf.serverRoomCctvAvailable),
               serverRoomCctvCount: inf.serverRoomCctvCount !== undefined ? toNullableInt(inf.serverRoomCctvCount) : undefined,
               // Extended Power & Generators
-              electricityProvider: inf.electricityProvider ?? undefined,
-              connectionType: inf.connectionType ?? undefined,
-              sanctionedLoadKw: inf.sanctionedLoadKw !== undefined ? Number(inf.sanctionedLoadKw) : undefined,
-              avgMonthlyKwh: inf.avgMonthlyKwh !== undefined ? Number(inf.avgMonthlyKwh) : undefined,
-              upsAvailable: Boolean(inf.upsAvailable),
-              upsCapacityKva: inf.upsCapacityKva !== undefined ? Number(inf.upsCapacityKva) : undefined,
-              upsModel: inf.upsModel ?? undefined,
-              upsBackupDurationMins: inf.upsBackupDurationMins !== undefined ? Number(inf.upsBackupDurationMins) : undefined,
-              gensetAvailable: Boolean(inf.gensetAvailable),
-              gensetCapacityKva: inf.gensetCapacityKva !== undefined ? Number(inf.gensetCapacityKva) : undefined,
-              generatorFuelType: inf.generatorFuelType ?? undefined,
-              generatorModel: inf.generatorModel ?? undefined,
-              generatorAutoSwitchover: Boolean(inf.generatorAutoSwitchover),
-              backupGensetAvailable: Boolean(inf.backupGensetAvailable),
-              backupGensetCapacityKva: inf.backupGensetCapacityKva !== undefined ? Number(inf.backupGensetCapacityKva) : undefined,
-              backupGeneratorFuelType: inf.backupGeneratorFuelType ?? undefined,
-              backupGeneratorModel: inf.backupGeneratorModel ?? undefined,
-              electricianAvailableOnsite: Boolean(inf.electricianAvailableOnsite),
-              electricianArrangementSlaHours: inf.electricianArrangementSlaHours !== undefined ? Number(inf.electricianArrangementSlaHours) : undefined,
+              electricityConnectionAvailable: toNullableBoolUpdate(inf.electricityConnectionAvailable),
+              electricityProvider: inf.electricityProvider !== undefined ? (inf.electricityProvider || null) : undefined,
+              connectionType: inf.connectionType !== undefined ? (inf.connectionType || null) : undefined,
+              specifiedConnectionType: inf.specifiedConnectionType !== undefined ? (inf.specifiedConnectionType || null) : undefined,
+              sanctionedLoadKw: inf.sanctionedLoadKw !== undefined ? toNullableFloat(inf.sanctionedLoadKw) : undefined,
+              avgMonthlyKwh: inf.avgMonthlyKwh !== undefined ? toNullableFloat(inf.avgMonthlyKwh) : undefined,
+              electricityBillAvailable: toNullableBoolUpdate(inf.electricityBillAvailable),
+              upsAvailable: toNullableBoolUpdate(inf.upsAvailable),
+              upsCapacityKva: inf.upsCapacityKva !== undefined ? toNullableFloat(inf.upsCapacityKva) : undefined,
+              upsModel: inf.upsModel !== undefined ? (inf.upsModel || null) : undefined,
+              upsBackupDurationMins: inf.upsBackupDurationMins !== undefined ? toNullableInt(inf.upsBackupDurationMins) : undefined,
+              gensetAvailable: toNullableBoolUpdate(inf.gensetAvailable),
+              gensetCapacityKva: inf.gensetCapacityKva !== undefined ? toNullableFloat(inf.gensetCapacityKva) : undefined,
+              generatorFuelType: inf.generatorFuelType !== undefined ? (inf.generatorFuelType || null) : undefined,
+              generatorModel: inf.generatorModel !== undefined ? (inf.generatorModel || null) : undefined,
+              generatorAutoSwitchover: toNullableBoolUpdate(inf.generatorAutoSwitchover),
+              backupGensetAvailable: toNullableBoolUpdate(inf.backupGensetAvailable),
+              backupGensetCapacityKva: inf.backupGensetCapacityKva !== undefined ? toNullableFloat(inf.backupGensetCapacityKva) : undefined,
+              backupGeneratorFuelType: inf.backupGeneratorFuelType !== undefined ? (inf.backupGeneratorFuelType || null) : undefined,
+              backupGeneratorModel: inf.backupGeneratorModel !== undefined ? (inf.backupGeneratorModel || null) : undefined,
+              powerBackupSufficient: toNullableBoolUpdate(inf.powerBackupSufficient),
+              electricianAvailableOnsite: toNullableBoolUpdate(inf.electricianAvailableOnsite),
+              electricianArrangementSlaHours: inf.electricianArrangementSlaHours !== undefined ? toNullableInt(inf.electricianArrangementSlaHours) : undefined,
+              electricianArrangementTime: inf.electricianArrangementTime !== undefined ? (inf.electricianArrangementTime || null) : undefined,
+              electricianArrangementRemarks: inf.electricianArrangementRemarks !== undefined ? (inf.electricianArrangementRemarks || null) : undefined,
+              powerBackupRemarks: inf.powerBackupRemarks !== undefined ? (inf.powerBackupRemarks || null) : undefined,
               // Extended Network & LAN
-              coreSwitch1Gbps: Boolean(inf.coreSwitch1Gbps),
-              primaryInternet: Boolean(inf.primaryInternet),
-              backupInternet: Boolean(inf.backupInternet),
-              primaryIspName: inf.primaryIspName ?? undefined,
-              primaryIspBandwidthMbps: inf.primaryIspBandwidthMbps !== undefined ? Number(inf.primaryIspBandwidthMbps) : undefined,
-              secondaryIspName: inf.secondaryIspName ?? undefined,
-              secondaryIspBandwidthMbps: inf.secondaryIspBandwidthMbps !== undefined ? Number(inf.secondaryIspBandwidthMbps) : undefined,
-              backupDonglesAvailable: Boolean(inf.backupDonglesAvailable),
-              backupDonglesCount: inf.backupDonglesCount !== undefined ? Number(inf.backupDonglesCount) : undefined,
-              backupDonglesDetails: inf.backupDonglesDetails ?? undefined,
-              networkAdminsCount: inf.networkAdminsCount !== undefined ? Number(inf.networkAdminsCount) : undefined,
-              networkAdminsDetails: inf.networkAdminsDetails ?? undefined,
-              spareHardwareItems: inf.spareHardwareItems ?? undefined,
-              spareArrangementTimeHours: inf.spareArrangementTimeHours !== undefined ? Number(inf.spareArrangementTimeHours) : undefined,
-              switchType: inf.switchType ?? undefined,
-              ipScanningAvailable: Boolean(inf.ipScanningAvailable),
-              networkDiagramAvailable: Boolean(inf.networkDiagramAvailable),
-              lanType: inf.lanType ?? undefined,
+              coreSwitch1Gbps: toNullableBoolUpdate(inf.coreSwitch1Gbps),
+              primaryInternet: toNullableBoolUpdate(inf.primaryInternet),
+              backupInternet: toNullableBoolUpdate(inf.backupInternet),
+              primaryIspName: inf.primaryIspName !== undefined ? (inf.primaryIspName || null) : undefined,
+              primaryIspBandwidthMbps: inf.primaryIspBandwidthMbps !== undefined ? toNullableFloat(inf.primaryIspBandwidthMbps) : undefined,
+              primaryBandwidthLabel: inf.primaryBandwidthLabel !== undefined ? (inf.primaryBandwidthLabel || null) : undefined,
+              secondaryIspName: inf.secondaryIspName !== undefined ? (inf.secondaryIspName || null) : undefined,
+              secondaryIspBandwidthMbps: inf.secondaryIspBandwidthMbps !== undefined ? toNullableFloat(inf.secondaryIspBandwidthMbps) : undefined,
+              secondaryBandwidthLabel: inf.secondaryBandwidthLabel !== undefined ? (inf.secondaryBandwidthLabel || null) : undefined,
+              backupDonglesAvailable: toNullableBoolUpdate(inf.backupDonglesAvailable),
+              backupDonglesCount: inf.backupDonglesCount !== undefined ? toNullableInt(inf.backupDonglesCount) : undefined,
+              backupDonglesDetails: inf.backupDonglesDetails !== undefined ? (inf.backupDonglesDetails || null) : undefined,
+              networkAdminsCount: inf.networkAdminsCount !== undefined ? toNullableInt(inf.networkAdminsCount) : undefined,
+              networkAdminsDetails: inf.networkAdminsDetails !== undefined ? inf.networkAdminsDetails : undefined,
+              extraHardwareAvailable: toNullableBoolUpdate(inf.extraHardwareAvailable),
+              spareHardwareItems: inf.spareHardwareItems !== undefined ? inf.spareHardwareItems : undefined,
+              spareArrangeShortNotice: toNullableBoolUpdate(inf.spareArrangeShortNotice),
+              spareArrangementTimeHours: inf.spareArrangementTimeHours !== undefined ? toNullableInt(inf.spareArrangementTimeHours) : undefined,
+              spareArrangementTimeLabel: inf.spareArrangementTimeLabel !== undefined ? (inf.spareArrangementTimeLabel || null) : undefined,
+              switchType: inf.switchType !== undefined ? (inf.switchType || null) : undefined,
+              ipScanningAvailable: toNullableBoolUpdate(inf.ipScanningAvailable),
+              networkDiagramAvailable: toNullableBoolUpdate(inf.networkDiagramAvailable),
+              lanType: inf.lanType !== undefined ? (inf.lanType || null) : undefined,
               // Safety & Medical
               noOfFireExtinguishers: inf.noOfFireExtinguishers !== undefined ? toNullableInt(inf.noOfFireExtinguishers) : undefined,
               fireSafetyClearanceDate: inf.fireSafetyClearanceDate ? new Date(inf.fireSafetyClearanceDate) : inf.fireSafetyClearanceDate === null || inf.fireSafetyClearanceDate === '' ? null : undefined,
@@ -806,7 +841,6 @@ export class CentreService {
                 accountNumber: b.accountNumber || '',
                 ifscCode: (b.ifscCode || '').trim().toUpperCase(),
                 accountType: b.accountType || 'Current Account',
-                branchAddress: b.branchAddress || null,
                 cancelledChequeUrl: b.cancelledChequeUrl || null,
                 passbookUrl: b.passbookUrl || null,
                 verificationStatus: 'Submitted',
@@ -822,7 +856,6 @@ export class CentreService {
                     : existingBank?.accountNumber,
                 ifscCode: b.ifscCode ? b.ifscCode.trim().toUpperCase() : undefined,
                 accountType: b.accountType ?? undefined,
-                branchAddress: b.branchAddress ?? undefined,
                 cancelledChequeUrl: b.cancelledChequeUrl ?? undefined,
                 passbookUrl: b.passbookUrl ?? undefined,
                 verificationStatus: isMaterialChange ? 'Re-verification Required' : undefined,
@@ -988,6 +1021,146 @@ export class CentreService {
           }
         }
 
+        // Compute & persist draft submodule statuses (never overwriting terminal/review statuses)
+        const hasVal = (v: any) => v !== undefined && v !== null && String(v).trim() !== '';
+        const hasAny = (obj: any, keys: string[], allowFalse = false) =>
+          !!obj &&
+          keys.some((k) => {
+            const v = obj[k];
+            if (typeof v === 'boolean') return allowFalse ? true : v === true;
+            return hasVal(v);
+          });
+
+        const basicKeys = [
+          'centreName', 'centreCategory', 'organizationType', 'centreType', 'regionId',
+          'centreAddress', 'stateName', 'cityName', 'taluka', 'district', 'pincode',
+          'eduCode', 'tcCode', 'venueStatus', 'googleMapLink', 'officialEmail',
+          'centreOfficialEmail', 'officialMobile', 'alternateMobile', 'actualNodes',
+          'examNodes', 'totalNodes', 'previousEduExam', 'busStandDistanceKm',
+          'busStandName', 'railwayStationDistanceKm', 'railwayStationName',
+          'mainRoadDistanceKm', 'canteenRemarks',
+        ];
+        const basicTriBoolKeys = ['previousExamConducted', 'signBoardsAvailable', 'canteenArrangement'];
+        const basicHasAny =
+          hasAny(data, basicKeys) ||
+          basicTriBoolKeys.some((k) => typeof data?.[k] === 'boolean');
+        const basicComplete =
+          hasVal(data?.centreName) &&
+          hasVal(data?.centreCategory) &&
+          (hasVal(data?.centreType) || hasVal(data?.organizationType)) &&
+          hasVal(data?.centreAddress) &&
+          hasVal(data?.stateName) &&
+          hasVal(data?.cityName) &&
+          hasVal(data?.pincode) &&
+          (hasVal(data?.officialEmail) || hasVal(data?.centreOfficialEmail)) &&
+          hasVal(data?.officialMobile) &&
+          hasVal(data?.actualNodes) &&
+          hasVal(data?.examNodes);
+
+        await CentreService.upsertDraftSubmoduleStatus(
+          tx,
+          centreId,
+          'BASIC_INFO',
+          basicComplete ? 'COMPLETED' : basicHasAny ? 'IN_PROGRESS' : 'NOT_STARTED'
+        );
+
+        const contactsArr = Array.isArray(data.contacts) ? data.contacts : [];
+        const personnelHasAny = contactsArr.some((c: any) =>
+          hasAny(c, [
+            'fullName', 'designation', 'contactNumber', 'email', 'aadhaarNumber',
+            'fatherName', 'motherName', 'permanentAddress', 'currentAddress',
+            'photoUrl', 'idProofUrl', 'policeVerificationUrl', 'tcaLetterUrl',
+          ])
+        );
+        const ownerContact = contactsArr.find((c: any) => c.personType === 'Owner');
+        const personnelComplete =
+          !!ownerContact &&
+          hasVal(ownerContact.fullName) &&
+          hasVal(ownerContact.contactNumber) &&
+          String(ownerContact.contactNumber).trim().length === 10;
+        await CentreService.upsertDraftSubmoduleStatus(
+          tx,
+          centreId,
+          'PERSONNEL',
+          personnelComplete ? 'COMPLETED' : personnelHasAny ? 'IN_PROGRESS' : 'NOT_STARTED'
+        );
+
+        const infData = data.infrastructure || {};
+        const buildingTriKeys = [
+          'elevatorAvailable', 'wheelchairAvailable', 'suitablePwd', 'rampFacility',
+          'railingSupport', 'serverRoomAvailable', 'acInServerRoom', 'serverRoomUpsNetwork',
+          'dedicatedServerRoom', 'serverRoomCctvAvailable',
+        ];
+        const buildingKeys = [
+          'buildingType', 'specifiedBuildingType', 'noOfFloors', 'noOfLifts',
+          'noOfEntryGates', 'noOfExitGates', 'buildingNameWing', 'floorBuildingDetails',
+          'washroomsEachFloor', 'maleWashroomsEachFloor', 'femaleWashroomsEachFloor',
+          'noOfCctvCameras', 'cctvAreas', 'drinkingWaterArea', 'serverRoomCctvCount',
+          'parkingAvailable', 'candidateParkingInside', 'receptionArea', 'waitingArea',
+          'maleWashroom', 'femaleWashroom', 'separateWashrooms', 'drinkingWater',
+          'acAvailable', 'lockerFacility', 'separateEntryExit', 'cctvLobby',
+          'printerAvailable', 'jammerAvailable', 'phFriendly',
+        ];
+        const buildingHasAny =
+          (Array.isArray(data.buildings) && data.buildings.length > 0) ||
+          hasAny(infData, buildingKeys) ||
+          buildingTriKeys.some((k) => typeof infData[k] === 'boolean');
+        await CentreService.upsertDraftSubmoduleStatus(
+          tx,
+          centreId,
+          'BUILDING_INFRA',
+          buildingHasAny ? 'IN_PROGRESS' : 'NOT_STARTED'
+        );
+
+        const powerTriKeys = [
+          'electricityConnectionAvailable', 'electricityBillAvailable', 'upsAvailable',
+          'gensetAvailable', 'fireExtinguisherAvailable', 'fireNocAvailable',
+          'emergencyExitAvailable', 'firstAidAvailable', 'medicalFacilityNearby',
+        ];
+        const powerKeys = [
+          'electricityProvider', 'connectionType', 'specifiedConnectionType',
+          'sanctionedLoadKw', 'avgMonthlyKwh', 'upsCapacityKva', 'upsModel',
+          'upsBackupDurationMins', 'gensetCapacityKva', 'generatorFuelType',
+          'generatorModel', 'ispName', 'bandwidthMbps', 'primaryIsp',
+          'primaryBandwidthMbps', 'secondaryIsp', 'secondaryBandwidthMbps',
+          'lanSpeed', 'fireExtinguishersCount', 'nearestHospitalDistanceKm',
+          'nearestMedicalFacilityName', 'ambulanceContactNumber',
+          'dhcpAvailable', 'doctorOnCall',
+        ];
+        const powerHasAny =
+          hasAny(infData, powerKeys) ||
+          powerTriKeys.some((k) => typeof infData[k] === 'boolean');
+        await CentreService.upsertDraftSubmoduleStatus(
+          tx,
+          centreId,
+          'POWER_NETWORK',
+          powerHasAny ? 'IN_PROGRESS' : 'NOT_STARTED'
+        );
+
+        const bankData = data.bankAccount || {};
+        const bankHasAny = hasAny(bankData, [
+          'accountName', 'bankName', 'branchName', 'accountNumber',
+          'ifscCode', 'accountType', 'cancelledChequeUrl', 'proofFileName',
+        ]);
+        const bankComplete =
+          hasVal(bankData.accountName) &&
+          hasVal(bankData.bankName) &&
+          hasVal(bankData.accountNumber) &&
+          hasVal(bankData.ifscCode) &&
+          String(bankData.ifscCode).trim().length === 11 &&
+          hasVal(bankData.accountType);
+        await CentreService.upsertDraftSubmoduleStatus(
+          tx,
+          centreId,
+          'BANK_DETAILS',
+          bankComplete ? 'COMPLETED' : bankHasAny ? 'IN_PROGRESS' : 'NOT_STARTED'
+        );
+
+        const docsCount = await tx.centreDocument.count({ where: { centreId } });
+        if (docsCount > 0) {
+          await CentreService.upsertDraftSubmoduleStatus(tx, centreId, 'DOCUMENTS', 'IN_PROGRESS');
+        }
+
         // Log Draft Save Audit
         await tx.auditLog.create({
           data: {
@@ -1000,11 +1173,16 @@ export class CentreService {
           },
         });
 
-        return savedCentre;
+        const submoduleReviews = await tx.centreSubmoduleReview.findMany({
+          where: { centreId },
+          orderBy: { submoduleKey: 'asc' },
+        });
+
+        return { ...savedCentre, submoduleReviews };
       },
       {
         timeout: 30000,
-        maxWait: 10000,
+        maxWait: 15000,
       }
     );
       } catch (err: any) {
@@ -1020,6 +1198,102 @@ export class CentreService {
   }
 
   /**
+   * Updates or creates a draft submodule status row without overwriting terminal/review statuses.
+   */
+  private static async upsertDraftSubmoduleStatus(
+    tx: any,
+    centreId: string,
+    submoduleKey: string,
+    targetStatus: 'NOT_STARTED' | 'IN_PROGRESS' | 'COMPLETED'
+  ) {
+    const PROTECTED = new Set([
+      'VERIFIED',
+      'REWORK_REQUIRED',
+      'SUBMITTED',
+      'UNDER_AUDIT',
+      'PM_REVIEW',
+    ]);
+    const existing = await tx.centreSubmoduleReview.findUnique({
+      where: {
+        centreId_submoduleKey_sectionKey: {
+          centreId,
+          submoduleKey,
+          sectionKey: '',
+        },
+      },
+    });
+    if (existing && PROTECTED.has(existing.status)) {
+      return;
+    }
+    if (existing) {
+      if (existing.status !== targetStatus) {
+        await tx.centreSubmoduleReview.update({
+          where: { id: existing.id },
+          data: { status: targetStatus },
+        });
+      }
+    } else if (targetStatus !== 'NOT_STARTED') {
+      await tx.centreSubmoduleReview.create({
+        data: {
+          centreId,
+          submoduleKey,
+          sectionKey: '',
+          status: targetStatus,
+        },
+      });
+    }
+  }
+
+  /**
+   * Stores a single upload chunk in MySQL for Vercel-safe (>4.5MB) uploads
+   */
+  static async saveUploadChunk(payload: {
+    sessionId: string;
+    chunkIndex: number;
+    totalChunks: number;
+    data: string;
+  }) {
+    await prisma.centreUploadChunk.upsert({
+      where: {
+        sessionId_chunkIndex: {
+          sessionId: payload.sessionId,
+          chunkIndex: payload.chunkIndex,
+        },
+      },
+      create: {
+        sessionId: payload.sessionId,
+        chunkIndex: payload.chunkIndex,
+        data: payload.data,
+      },
+      update: {
+        data: payload.data,
+      },
+    });
+    return {
+      sessionId: payload.sessionId,
+      chunkIndex: payload.chunkIndex,
+      totalChunks: payload.totalChunks,
+      received: true,
+    };
+  }
+
+  /**
+   * Assembles ordered chunks from MySQL and cleans up temporary chunk rows
+   */
+  static async assembleUploadChunks(sessionId: string): Promise<string> {
+    const chunks = await prisma.centreUploadChunk.findMany({
+      where: { sessionId },
+      orderBy: { chunkIndex: 'asc' },
+    });
+    if (!chunks || chunks.length === 0) {
+      throw new Error('Upload session chunks not found or expired. Please retry upload.');
+    }
+    const assembled = chunks.map((c) => c.data).join('');
+    await prisma.centreUploadChunk.deleteMany({ where: { sessionId } });
+    return assembled;
+  }
+
+  /**
    * Uploads or replaces a supporting compliance document
    */
   static async uploadDocument(
@@ -1029,7 +1303,8 @@ export class CentreService {
       documentType: string;
       documentName?: string;
       fileName: string;
-      fileUrl: string;
+      fileUrl?: string;
+      uploadSessionId?: string;
       fileSize?: number;
       mimeType?: string;
       centreType?: string;
@@ -1039,6 +1314,14 @@ export class CentreService {
     const centre = await this.resolveCentreForUser(userId);
     if (!centre) {
       throw new Error('Please start your centre registration draft first.');
+    }
+
+    const resolvedFileUrl = payload.uploadSessionId
+      ? await this.assembleUploadChunks(payload.uploadSessionId)
+      : payload.fileUrl || '';
+
+    if (!resolvedFileUrl) {
+      throw new Error('File URL or content is required.');
     }
 
     const maxSize = 10 * 1024 * 1024;
@@ -1065,7 +1348,7 @@ export class CentreService {
             where: { id: existingDoc.id },
             data: {
               fileName: payload.fileName,
-              fileUrl: payload.fileUrl,
+              fileUrl: resolvedFileUrl,
               fileSize: payload.fileSize || 0,
               mimeType: payload.mimeType || 'application/pdf',
               status: 'Pending',
@@ -1083,7 +1366,7 @@ export class CentreService {
               documentType: payload.documentType,
               documentName: payload.documentName || payload.documentType,
               fileName: payload.fileName,
-              fileUrl: payload.fileUrl,
+              fileUrl: resolvedFileUrl,
               fileSize: payload.fileSize || 0,
               mimeType: payload.mimeType || 'application/pdf',
               status: 'Pending',
@@ -1104,6 +1387,14 @@ export class CentreService {
             where: { id: centre.id },
             data: { organizationType: orgVal },
           });
+        }
+
+        await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'DOCUMENTS', 'IN_PROGRESS');
+        if (
+          payload.documentType === 'cancelled_cheque' ||
+          payload.documentType === 'bank_passbook'
+        ) {
+          await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'BANK_DETAILS', 'IN_PROGRESS');
         }
 
         await tx.auditLog.create({
@@ -1157,17 +1448,25 @@ export class CentreService {
 
     const resolvedCentreId: string = centreId;
 
+    const rawFileUrl = payload.uploadSessionId
+      ? await this.assembleUploadChunks(payload.uploadSessionId)
+      : payload.fileUrl || '';
+
+    if (!rawFileUrl) {
+      throw new Error('fileUrl or uploadSessionId is required');
+    }
+
     // Determine category
     const isDoc = payload.assetCategory === 'DOCUMENT' || payload.mimeType === 'application/pdf';
     const isPhoto = payload.assetCategory === 'PHOTO' || !isDoc;
 
     // Buffer conversion if Base64
     let fileBuffer: Buffer;
-    if (payload.fileUrl.startsWith('data:')) {
-      const base64Data = payload.fileUrl.split(',')[1] || '';
+    if (rawFileUrl.startsWith('data:')) {
+      const base64Data = rawFileUrl.split(',')[1] || '';
       fileBuffer = Buffer.from(base64Data, 'base64');
     } else {
-      fileBuffer = Buffer.from(payload.fileUrl, 'utf-8');
+      fileBuffer = Buffer.from(rawFileUrl, 'utf-8');
     }
 
     // Server-side strict size & mime validation
@@ -1226,7 +1525,10 @@ export class CentreService {
           fieldKey: payload.fieldKey,
           assetCategory: payload.assetCategory,
           fileName: payload.fileName,
-          fileUrl: uploadRes.fileUrl,
+          fileUrl:
+            process.env.VERCEL && uploadRes.storageProvider === 'local'
+              ? rawFileUrl
+              : uploadRes.fileUrl,
           storageProvider: uploadRes.storageProvider,
           storageKey: uploadRes.storageKey,
           mimeType: payload.mimeType,
@@ -1246,6 +1548,38 @@ export class CentreService {
           data: { replacedById: newAsset.id },
         });
       }
+
+      const fieldLower = String(payload.fieldKey || '').toLowerCase();
+      const entityUpper = String(payload.entityType || '').toUpperCase();
+      let mediaSubmodule = 'BUILDING_INFRA';
+      if (
+        entityUpper.includes('CONTACT') ||
+        entityUpper.includes('PERSONNEL') ||
+        fieldLower.includes('owner') ||
+        fieldLower.includes('electrician') ||
+        fieldLower.includes('cs_') ||
+        fieldLower.includes('it_')
+      ) {
+        mediaSubmodule = 'PERSONNEL';
+      } else if (
+        fieldLower.includes('ups') ||
+        fieldLower.includes('generator') ||
+        fieldLower.includes('genset') ||
+        fieldLower.includes('isp') ||
+        fieldLower.includes('network') ||
+        fieldLower.includes('electricity') ||
+        fieldLower.includes('fire')
+      ) {
+        mediaSubmodule = 'POWER_NETWORK';
+      } else if (fieldLower.includes('cheque') || fieldLower.includes('bank')) {
+        mediaSubmodule = 'BANK_DETAILS';
+      }
+      await CentreService.upsertDraftSubmoduleStatus(
+        tx,
+        resolvedCentreId,
+        mediaSubmodule,
+        'IN_PROGRESS'
+      );
 
       await tx.auditLog.create({
         data: {
@@ -1435,7 +1769,7 @@ export class CentreService {
 
     const sectionKey = input.sectionKey || '';
 
-    return prisma.$transaction(async (tx) => {
+    const updatedReview = await prisma.$transaction(async (tx) => {
       const existing = await tx.centreSubmoduleReview.findUnique({
         where: {
           centreId_submoduleKey_sectionKey: {
@@ -1508,6 +1842,25 @@ export class CentreService {
 
       return updatedReview;
     });
+
+    if (input.status === 'REWORK_REQUIRED' || input.status === 'VERIFIED') {
+      await NotificationService.notifyCentreUsers({
+        centreId: centreId!,
+        category: 'ONBOARDING',
+        title:
+          input.status === 'REWORK_REQUIRED'
+            ? `Clarification / Rework Requested (${input.submoduleKey})`
+            : `Section Verified (${input.submoduleKey})`,
+        message:
+          input.status === 'REWORK_REQUIRED'
+            ? `Rework requested on ${input.submoduleKey}: ${input.reworkReason}`
+            : `Your ${input.submoduleKey} section has been verified.`,
+        actionUrl: '/centre/profile',
+        entityId: centreId,
+      });
+    }
+
+    return updatedReview;
   }
 
   /**
@@ -1723,7 +2076,7 @@ export class CentreService {
     );
 
     // 5. Transition Status in Transaction
-    return prisma.$transaction(
+    const result = await prisma.$transaction(
       async (tx) => {
         const updatedCentre = await tx.centre.update({
           where: { id: fullCentre.id },
@@ -1800,10 +2153,21 @@ export class CentreService {
         };
       },
       {
-        timeout: 25000,
-        maxWait: 10000,
+        maxWait: 15000,
+        timeout: 30000,
       }
     );
+
+    await NotificationService.notifyRole({
+      roles: [Role.PM, Role.OPERATIONS, Role.ADMIN],
+      category: 'ONBOARDING',
+      title: 'Centre Profile Submitted',
+      message: `${fullCentre.centreName} (${fullCentre.centreCode}) has submitted its onboarding application for review.`,
+      actionUrl: '/admin/centres',
+      entityId: fullCentre.id,
+    });
+
+    return result;
   }
 
   /**

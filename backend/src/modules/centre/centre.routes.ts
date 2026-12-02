@@ -7,6 +7,7 @@ import { requireRole } from '../../middleware/role.middleware.js';
 import { validateRequest } from '../../middleware/validate.middleware.js';
 import {
   saveDraftSchema,
+  uploadChunkSchema,
   uploadDocumentSchema,
   uploadMediaAssetSchema,
   reviewSubmoduleSchema,
@@ -24,6 +25,7 @@ router.use(requireRole(Role.CENTRE, Role.ADMIN, Role.OPERATIONS, Role.PM, Role.A
 // Core Centre Profile & Draft Routes
 router.get('/my-centre', CentreController.getMyCentre);
 router.post('/draft', validateRequest({ body: saveDraftSchema }), CentreController.saveDraft);
+router.post('/upload-chunk', validateRequest({ body: uploadChunkSchema }), CentreController.uploadChunk);
 router.post('/documents/upload', validateRequest({ body: uploadDocumentSchema }), CentreController.uploadDocument);
 router.post('/media/upload', validateRequest({ body: uploadMediaAssetSchema }), CentreController.uploadMediaAsset);
 router.get('/media/:assetId', CentreController.getMediaAssetDownload);

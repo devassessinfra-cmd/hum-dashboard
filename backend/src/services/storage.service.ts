@@ -68,7 +68,9 @@ class LocalStorageProvider implements IStorageProvider {
   private baseDir: string;
 
   constructor() {
-    this.baseDir = path.resolve(process.cwd(), 'uploads');
+    this.baseDir = process.env.VERCEL
+      ? path.join('/tmp', 'uploads')
+      : path.resolve(process.cwd(), 'uploads');
     if (!fs.existsSync(this.baseDir)) {
       fs.mkdirSync(this.baseDir, { recursive: true });
     }

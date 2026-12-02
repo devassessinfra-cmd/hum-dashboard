@@ -55,6 +55,9 @@ export const ENDPOINTS = {
   NOTIFICATIONS: {
     LIST: '/notifications',
     MARK_READ: (id) => `/notifications/${id}/read`,
+    READ_ALL: '/notifications/read-all',
+    DELETE: (id) => `/notifications/${id}`,
+    EVENTS: '/notifications/events',
   },
   REPORTS: {
     MIS: '/reports/mis',
@@ -119,6 +122,7 @@ export const ENDPOINTS = {
     MY_CENTRE: '/centre/my-centre',
     DRAFT: '/centre/draft',
     SUBMIT: '/centre/submit',
+    UPLOAD_CHUNK: '/centre/upload-chunk',
     UPLOAD_DOC: '/centre/documents/upload',
     DELETE_DOC: (docId) => `/centre/documents/${docId}`,
     UPLOAD_MEDIA: '/centre/media/upload',

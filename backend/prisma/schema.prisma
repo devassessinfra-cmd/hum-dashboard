@@ -54,6 +54,7 @@ model User {
   passwordResetTokens      PasswordResetToken[]
   submoduleReviewsReviewed CentreSubmoduleReview[] @relation("SubmoduleReviewer")
   submoduleReviewsApproved CentreSubmoduleReview[] @relation("SubmodulePmApprover")
+  notifications            Notification[]
 
   @@index([role, status])
   @@index([managerId])
@@ -217,10 +218,10 @@ model Centre {
   customCentreCategory      String?
   centreAddress             String                   @db.Text
   pincode                   String
-  venueStatus               String                   @default("Old") // New, Old
+  venueStatus               String?                  // New, Old
   actualNodes               Int?
   examNodes                 Int?
-  previousExamConducted     Boolean                  @default(false)
+  previousExamConducted     Boolean?
   previousEduExam           String?                  @db.Text
   previousExamName          String?                  @db.Text
   previousExamDate          DateTime?
@@ -240,19 +241,19 @@ model Centre {
   railwayStationDistanceKm  Float?
   railwayStationName        String?
   mainRoadDistanceKm        Float?
-  signBoardsAvailable       Boolean                  @default(false)
-  hotelsNearby              Boolean                  @default(false)
+  signBoardsAvailable       Boolean?
+  hotelsNearby              Boolean?
   nearestHotelDistanceKm    Float?
-  canteenAvailable          Boolean                  @default(false)
-  canteenFoodForStaff       Boolean                  @default(false)
-  foodForTestingDays        Boolean                  @default(false)
-  foodForMockDays           Boolean                  @default(false)
-  outsideFoodPossible       Boolean                  @default(false)
+  canteenAvailable          Boolean?
+  canteenFoodForStaff       Boolean?
+  foodForTestingDays        Boolean?
+  foodForMockDays           Boolean?
+  outsideFoodPossible       Boolean?
   outsideFoodDetails        String?                  @db.Text
   remarks                   String?                  @db.Text
   centreStatus              String                   @default("Draft") // Draft, Registered, Ready to Book, Invited, Booked, Auditor Assigned, Audited, Allocated, Rejected, Blacklisted
   eligibilityStatus         String                   @default("Eligible") // Eligible, ConditionallyEligible, Ineligible, Blacklisted
-  organizationType          String                   @default("Trust") // Individual, Trust, Society, Partnership, Company, Other
+  organizationType          String?                  // Individual, Trust, Society, Partnership, Company, Other
   overallSubmodulesVerified Int                      @default(0)
   rejectionReason           String?                  @db.Text
   reworkRemarks             Json?
@@ -487,6 +488,18 @@ model CentreDocument {
   @@map("oecm_centre_documents")
 }
 
+model CentreUploadChunk {
+  id         String   @id @default(cuid())
+  sessionId  String
+  chunkIndex Int
+  data       String   @db.LongText
+  createdAt  DateTime @default(now())
+
+  @@unique([sessionId, chunkIndex])
+  @@index([sessionId])
+  @@map("oecm_centre_upload_chunks")
+}
+
 model CentreInfrastructure {
   id                             String    @id @default(cuid())
   centreId                       String    @unique
@@ -544,44 +557,56 @@ model CentreInfrastructure {
   serverRoomCctvCount            Int?
 
   // Extended Power & Generators (Step 5)
+  electricityConnectionAvailable Boolean?
   electricityProvider            String?
   connectionType                 String?
+  specifiedConnectionType        String?
   sanctionedLoadKw               Float?
   avgMonthlyKwh                  Float?
-  upsAvailable                   Boolean   @default(false)
+  electricityBillAvailable       Boolean?
+  upsAvailable                   Boolean?
   upsCapacityKva                 Float?
   upsModel                       String?
   upsBackupDurationMins          Int?
-  gensetAvailable                Boolean   @default(false)
+  gensetAvailable                Boolean?
   gensetCapacityKva              Float?
   generatorFuelType              String?
   generatorModel                 String?
-  generatorAutoSwitchover        Boolean   @default(false)
-  backupGensetAvailable          Boolean   @default(false)
+  generatorAutoSwitchover        Boolean?
+  backupGensetAvailable          Boolean?
   backupGensetCapacityKva        Float?
   backupGeneratorFuelType        String?
   backupGeneratorModel           String?
-  electricianAvailableOnsite     Boolean   @default(false)
+  powerBackupSufficient          Boolean?
+  electricianAvailableOnsite     Boolean?
   electricianArrangementSlaHours Int?
+  electricianArrangementTime     String?
+  electricianArrangementRemarks  String?   @db.Text
+  powerBackupRemarks             String?   @db.Text
 
   // Extended Network & LAN (Step 5)
-  coreSwitch1Gbps                Boolean   @default(false)
-  primaryInternet                Boolean   @default(false)
-  backupInternet                 Boolean   @default(false)
+  coreSwitch1Gbps                Boolean?
+  primaryInternet                Boolean?
+  backupInternet                 Boolean?
   primaryIspName                 String?
   primaryIspBandwidthMbps        Float?
+  primaryBandwidthLabel          String?
   secondaryIspName               String?
   secondaryIspBandwidthMbps      Float?
-  backupDonglesAvailable         Boolean   @default(false)
+  secondaryBandwidthLabel        String?
+  backupDonglesAvailable         Boolean?
   backupDonglesCount             Int?
   backupDonglesDetails           String?
-  networkAdminsCount             Int       @default(0)
+  networkAdminsCount             Int?
   networkAdminsDetails           Json?
+  extraHardwareAvailable         Boolean?
   spareHardwareItems             Json?
+  spareArrangeShortNotice        Boolean?
   spareArrangementTimeHours      Int?
+  spareArrangementTimeLabel      String?
   switchType                     String?
-  ipScanningAvailable            Boolean   @default(false)
-  networkDiagramAvailable        Boolean   @default(false)
+  ipScanningAvailable            Boolean?
+  networkDiagramAvailable        Boolean?
   lanType                        String?
 
   // Safety & Security & Medical (Step 6)
@@ -621,7 +646,6 @@ model CentreBankAccount {
   accountNumber      String
   ifscCode           String
   accountType        String    @default("Current Account")
-  branchAddress      String?   @db.Text
   cancelledChequeUrl String?   @db.LongText
   passbookUrl        String?   @db.LongText
   verificationStatus String    @default("Submitted") // Not Submitted, Submitted, Pending Verification, Verified, Rejected, Re-verification Required
@@ -844,4 +868,21 @@ model AllowedEmailDomain {
   updatedAt DateTime @updatedAt
 
   @@map("oecm_allowed_email_domains")
+}
+
+model Notification {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category  String   // ONBOARDING, BOOKING, ALLOCATION, READINESS, EXAM_DAY, INVOICE, SUPPORT, POLICY
+  title     String
+  message   String   @db.Text
+  actionUrl String?
+  entityId  String?
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead, createdAt])
+  @@index([userId, category, createdAt])
+  @@map("oecm_notifications")
 }

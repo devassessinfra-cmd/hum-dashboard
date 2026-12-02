@@ -1,10 +1,201 @@
 import React, { useState } from 'react';
 import {
-  AlertCircle, CheckCircle2, Zap, Wifi, ShieldAlert, Cpu, Wrench,
-  Upload, Eye, FileText, Check, ShieldCheck
+  AlertCircle,
+  CheckCircle2,
+  Zap,
+  Wifi,
+  Upload,
+  Eye,
+  FileText,
+  Camera,
+  Trash2,
+  Users,
 } from 'lucide-react';
-import { ELECTRICITY_CONNECTION_TYPES, GENERATOR_FUEL_TYPES, LAN_TYPES } from './constants';
+import {
+  ELECTRICITY_CONNECTION_TYPES,
+  GENERATOR_FUEL_TYPES,
+  LAN_TYPES,
+  BANDWIDTH_OPTIONS,
+  ARRANGEMENT_TIME_OPTIONS,
+  SPARE_HARDWARE_OPTIONS,
+} from './constants';
 import { validateDocumentFile, validateAndCompressPhoto, formatBytes } from '@/utils/fileValidation';
+
+const parseBandwidthMbps = (label) => {
+  if (!label || label === 'Other') return null;
+  if (label === '1 Gbps') return 1000;
+  const match = String(label).match(/(\d+(?:\.\d+)?)/);
+  return match ? Number(match[1]) : null;
+};
+
+function YesNoField({ label, value, onChange, mandatory = false, disabled = false }) {
+  return (
+    <div
+      style={{
+        display: 'flex',
+        justifyContent: 'space-between',
+        alignItems: 'center',
+        gap: 10,
+        flexWrap: 'wrap',
+        padding: '10px 12px',
+        borderRadius: 8,
+        border: '1px solid var(--color-border, #e2e8f0)',
+        background: '#ffffff',
+      }}
+    >
+      <span style={{ fontSize: '0.8125rem', fontWeight: 600, color: 'var(--text-primary, #1e293b)' }}>
+        {label} {mandatory && <span style={{ color: 'var(--color-danger, #dc2626)' }}>*</span>}
+      </span>
+      <div style={{ display: 'inline-flex', gap: 6 }}>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(true)}
+          style={{
+            padding: '4px 12px',
+            borderRadius: 6,
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            cursor: disabled ? 'default' : 'pointer',
+            border: value === true ? '1px solid #16a34a' : '1px solid #cbd5e1',
+            background: value === true ? '#dcfce7' : '#f8fafc',
+            color: value === true ? '#15803d' : '#475569',
+          }}
+        >
+          Yes
+        </button>
+        <button
+          type="button"
+          disabled={disabled}
+          onClick={() => onChange(false)}
+          style={{
+            padding: '4px 12px',
+            borderRadius: 6,
+            fontSize: '0.75rem',
+            fontWeight: 600,
+            cursor: disabled ? 'default' : 'pointer',
+            border: value === false ? '1px solid #dc2626' : '1px solid #cbd5e1',
+            background: value === false ? '#fee2e2' : '#f8fafc',
+            color: value === false ? '#b91c1c' : '#475569',
+          }}
+        >
+          No
+        </button>
+      </div>
+    </div>
+  );
+}
+
+function MediaUploadBox({
+  label,
+  mandatory = false,
+  multiple = true,
+  isDocument = false,
+  assets = [],
+  uploadingKey,
+  fieldKey,
+  disabled = false,
+  onUploadFiles,
+  onDeleteAsset,
+  onPreviewAsset,
+}) {
+  const isUploading = uploadingKey === fieldKey;
+
+  return (
+    <div
+      style={{
+        padding: '12px 14px',
+        borderRadius: 8,
+        border: '1px dashed var(--color-border, #cbd5e1)',
+        background: '#f8fafc',
+      }}
+    >
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <div style={{ fontSize: '0.8125rem', fontWeight: 600, color: '#334155', display: 'flex', alignItems: 'center', gap: 6 }}>
+          {isDocument ? <FileText size={14} color="#2563eb" /> : <Camera size={14} color="#2563eb" />}
+          <span>{label}</span>
+          {mandatory && <span style={{ color: '#dc2626' }}>*</span>}
+          {!mandatory && <span style={{ fontSize: '0.7rem', color: '#64748b', fontWeight: 400 }}>(Optional)</span>}
+        </div>
+
+        <label
+          className={`btn btn-xs ${assets.length > 0 ? 'btn-secondary' : 'btn-primary'}`}
+          style={{
+            cursor: disabled || isUploading ? 'not-allowed' : 'pointer',
+            display: 'inline-flex',
+            alignItems: 'center',
+            gap: 5,
+            opacity: disabled ? 0.6 : 1,
+          }}
+        >
+          <Upload size={12} />
+          {isUploading ? 'Uploading...' : multiple ? 'Upload Photo(s)' : assets.length > 0 ? 'Replace File' : 'Upload File'}
+          <input
+            type="file"
+            accept={isDocument ? 'application/pdf,image/*' : 'image/*'}
+            capture={!isDocument ? 'environment' : undefined}
+            multiple={multiple}
+            disabled={disabled || isUploading}
+            style={{ display: 'none' }}
+            onChange={(e) => {
+              const files = Array.from(e.target.files || []);
+              if (files.length > 0) onUploadFiles(files);
+              e.target.value = '';
+            }}
+          />
+        </label>
+      </div>
+
+      {assets.length > 0 && (
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+          {assets.map((asset) => (
+            <div
+              key={asset.id}
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                padding: '4px 8px',
+                borderRadius: 6,
+                background: '#ffffff',
+                border: '1px solid #e2e8f0',
+                fontSize: '0.72rem',
+              }}
+            >
+              <CheckCircle2 size={12} color="#16a34a" />
+              <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+                {asset.fileName}
+              </span>
+              {asset.finalSizeBytes ? (
+                <span style={{ color: '#94a3b8' }}>({formatBytes(asset.finalSizeBytes)})</span>
+              ) : null}
+              {onPreviewAsset && (
+                <button
+                  type="button"
+                  onClick={() => onPreviewAsset(asset)}
+                  title="View"
+                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#2563eb', padding: 2 }}
+                >
+                  <Eye size={12} />
+                </button>
+              )}
+              {!disabled && onDeleteAsset && asset.status !== 'Verified' && (
+                <button
+                  type="button"
+                  onClick={() => onDeleteAsset(asset.id)}
+                  title="Remove"
+                  style={{ border: 'none', background: 'transparent', cursor: 'pointer', color: '#dc2626', padding: 2 }}
+                >
+                  <Trash2 size={12} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
+  );
+}
 
 export function Submodule5PowerNetwork({
   powerNetwork = {},
@@ -13,13 +204,16 @@ export function Submodule5PowerNetwork({
   reviewStatus = 'NOT_STARTED',
   reworkReason = '',
   onUploadDocument,
+  onDeleteDocument,
+  onViewDocument,
   onUploadMedia,
+  onDeleteMedia,
   documents = [],
   mediaAssets = [],
 }) {
   const isRework = reviewStatus === 'REWORK_REQUIRED';
   const isVerified = reviewStatus === 'VERIFIED';
-  const [uploadingDoc, setUploadingDoc] = useState(null);
+  const [uploadingKey, setUploadingKey] = useState(null);
   const [uploadError, setUploadError] = useState(null);
 
   const handleChange = (field, value) => {
@@ -29,24 +223,66 @@ export function Submodule5PowerNetwork({
     }));
   };
 
-  const getDoc = (type) => documents.find((d) => d.documentType === type || d.documentType === type.toLowerCase());
+  const getMediaList = (entityId, fieldKey) =>
+    mediaAssets.filter(
+      (m) =>
+        m.isActive !== false &&
+        m.entityType === 'POWER_NETWORK' &&
+        m.entityId === entityId &&
+        m.fieldKey === fieldKey
+    );
 
-  const handleFileUpload = async (file, docType, docName, isPhotoOnly = false) => {
-    if (!file) return;
+  const networkDiagramDoc = documents.find((d) => d.documentType === 'network_diagram');
+
+  const handleMediaUpload = async (files, { entityId, fieldKey, isDocument = false, allowMultiple = true }) => {
+    if (!files || files.length === 0) return;
     setUploadError(null);
-    setUploadingDoc(docType);
+    setUploadingKey(`${entityId}:${fieldKey}`);
 
     try {
-      let result;
-      const isPdf = file.type === 'application/pdf';
+      for (const file of files) {
+        const result = isDocument
+          ? file.type === 'application/pdf'
+            ? await validateDocumentFile(file)
+            : await validateAndCompressPhoto(file)
+          : await validateAndCompressPhoto(file);
 
-      if (isPhotoOnly) {
-        result = await validateAndCompressPhoto(file);
-      } else if (isPdf) {
-        result = await validateDocumentFile(file);
-      } else {
-        result = await validateAndCompressPhoto(file);
+        if (!result.success) {
+          setUploadError(result.error);
+          return;
+        }
+
+        if (onUploadMedia) {
+          await onUploadMedia({
+            entityType: 'POWER_NETWORK',
+            entityId,
+            fieldKey,
+            assetCategory: isDocument ? 'DOCUMENT' : 'PHOTO',
+            fileName: result.fileName,
+            fileUrl: result.fileUrl,
+            fileSize: result.finalSizeBytes,
+            mimeType: result.mimeType,
+            allowMultiple,
+          });
+        }
       }
+    } catch (err) {
+      setUploadError(err.message || 'Upload failed.');
+    } finally {
+      setUploadingKey(null);
+    }
+  };
+
+  const handleDiagramUpload = async (files) => {
+    const file = files?.[0];
+    if (!file) return;
+    setUploadError(null);
+    setUploadingKey('NETWORK:network_diagram');
+    try {
+      const result =
+        file.type === 'application/pdf'
+          ? await validateDocumentFile(file)
+          : await validateAndCompressPhoto(file);
 
       if (!result.success) {
         setUploadError(result.error);
@@ -55,8 +291,8 @@ export function Submodule5PowerNetwork({
 
       if (onUploadDocument) {
         await onUploadDocument({
-          documentType: docType,
-          documentName: docName,
+          documentType: 'network_diagram',
+          documentName: 'Network Diagram',
           fileName: result.fileName,
           fileUrl: result.fileUrl,
           fileSize: result.finalSizeBytes,
@@ -64,23 +300,76 @@ export function Submodule5PowerNetwork({
         });
       }
     } catch (err) {
-      setUploadError(err.message || `Failed to upload ${docName}`);
+      setUploadError(err.message || 'Failed to upload Network Diagram.');
     } finally {
-      setUploadingDoc(null);
+      setUploadingKey(null);
     }
+  };
+
+  const handlePreviewMedia = (asset) => {
+    if (onViewDocument && asset) {
+      onViewDocument(asset);
+    }
+  };
+
+  // Repeatable Network Administrators driven by networkAdminsCount
+  const adminsCount = Math.max(0, Math.min(20, parseInt(powerNetwork.networkAdminsCount, 10) || 0));
+  const rawAdmins = Array.isArray(powerNetwork.networkAdminsDetails)
+    ? powerNetwork.networkAdminsDetails
+    : [];
+  const adminsList = Array.from({ length: adminsCount }, (_, idx) => ({
+    name: rawAdmins[idx]?.name || '',
+    contactNumber: rawAdmins[idx]?.contactNumber || '',
+  }));
+
+  const handleAdminsCountChange = (val) => {
+    const num = val === '' ? '' : Math.max(0, Math.min(20, parseInt(val, 10) || 0));
+    setPowerNetwork((prev) => {
+      const count = num === '' ? 0 : num;
+      const existing = Array.isArray(prev.networkAdminsDetails) ? prev.networkAdminsDetails : [];
+      const resized = Array.from({ length: count }, (_, idx) => ({
+        name: existing[idx]?.name || '',
+        contactNumber: existing[idx]?.contactNumber || '',
+      }));
+      return {
+        ...prev,
+        networkAdminsCount: num,
+        networkAdminsDetails: resized,
+      };
+    });
+  };
+
+  const handleAdminFieldChange = (idx, key, val) => {
+    setPowerNetwork((prev) => {
+      const existing = Array.isArray(prev.networkAdminsDetails) ? [...prev.networkAdminsDetails] : [];
+      while (existing.length <= idx) existing.push({ name: '', contactNumber: '' });
+      existing[idx] = { ...existing[idx], [key]: val };
+      return { ...prev, networkAdminsDetails: existing };
+    });
+  };
+
+  const spareItems = Array.isArray(powerNetwork.spareHardwareItems)
+    ? powerNetwork.spareHardwareItems
+    : [];
+
+  const toggleSpareItem = (item) => {
+    if (isReadOnly) return;
+    const exists = spareItems.includes(item);
+    const next = exists ? spareItems.filter((x) => x !== item) : [...spareItems, item];
+    handleChange('spareHardwareItems', next);
   };
 
   return (
     <div className="submodule-content" style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
-      {/* ── Status / Rework Banner ── */}
+      {/* ── Status / Rework Banners ── */}
       {isRework && (
         <div
           style={{
             padding: '14px 18px',
             borderRadius: 'var(--radius-md, 8px)',
-            background: 'var(--color-danger-bg, #fef2f2)',
-            border: '1px solid var(--color-danger-border, #fca5a5)',
-            color: 'var(--color-danger, #b91c1c)',
+            background: '#fef2f2',
+            border: '1px solid #fca5a5',
+            color: '#b91c1c',
             display: 'flex',
             alignItems: 'flex-start',
             gap: 12,
@@ -89,10 +378,10 @@ export function Submodule5PowerNetwork({
           <AlertCircle size={20} style={{ flexShrink: 0, marginTop: 2 }} />
           <div>
             <div style={{ fontWeight: 700, fontSize: '0.9375rem', marginBottom: 4 }}>
-              Rework Required for Power & Network Infrastructure
+              Rework Required for Power &amp; Network Infrastructure
             </div>
             <div style={{ fontSize: '0.875rem', lineHeight: 1.5 }}>
-              {reworkReason || 'The generator failover capacity, secondary ISP bandwidth, or LAN switch specifications need revision.'}
+              {reworkReason || 'Power backup or network connectivity specifications require revision.'}
             </div>
           </div>
         </div>
@@ -103,9 +392,9 @@ export function Submodule5PowerNetwork({
           style={{
             padding: '12px 16px',
             borderRadius: 'var(--radius-md, 8px)',
-            background: 'var(--color-success-bg, #f0fdf4)',
-            border: '1px solid var(--color-success-border, #86efac)',
-            color: 'var(--color-success, #15803d)',
+            background: '#f0fdf4',
+            border: '1px solid #86efac',
+            color: '#15803d',
             display: 'flex',
             alignItems: 'center',
             gap: 10,
@@ -114,7 +403,7 @@ export function Submodule5PowerNetwork({
           }}
         >
           <CheckCircle2 size={18} />
-          Power resilience and Network connectivity audited and certified for live testing.
+          Power Backup and Network Infrastructure verified and approved.
         </div>
       )}
 
@@ -122,10 +411,10 @@ export function Submodule5PowerNetwork({
         <div
           style={{
             padding: '10px 14px',
-            borderRadius: 'var(--radius-md, 6px)',
-            background: 'var(--color-danger-bg, #fef2f2)',
-            border: '1px solid var(--color-danger-border, #fca5a5)',
-            color: 'var(--color-danger, #b91c1c)',
+            borderRadius: 6,
+            background: '#fef2f2',
+            border: '1px solid #fca5a5',
+            color: '#b91c1c',
             fontSize: '0.8125rem',
           }}
         >
@@ -133,827 +422,892 @@ export function Submodule5PowerNetwork({
         </div>
       )}
 
-      {/* ── Section 1: Mains Electricity Details (FRD Sec. 10) ── */}
+      {/* ═══════════════════════════════════════════════════════════════════════
+          10.1 Power Backup Facilities
+      ═══════════════════════════════════════════════════════════════════════ */}
       <div className="card" style={{ padding: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
-          <Zap size={20} color="var(--color-primary, #2563eb)" />
+          <Zap size={20} color="#2563eb" />
           <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary, #1e293b)' }}>
-            1. Mains Electricity & Grid Power Details (FRD Sec. 10)
+            10.1 Power Backup Facilities
           </h3>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-          <div className="form-group">
-            <label className="form-label" htmlFor="connectionType">
-              Electricity Connection Type <span style={{ color: 'var(--color-danger)' }}>*</span>
-            </label>
-            <select
-              id="connectionType"
-              className="form-control"
-              value={powerNetwork.connectionType || 'Commercial'}
-              onChange={(e) => handleChange('connectionType', e.target.value)}
-              disabled={isReadOnly}
-            >
-              {ELECTRICITY_CONNECTION_TYPES.map((t) => (
-                <option key={t} value={t}>{t}</option>
-              ))}
-            </select>
-          </div>
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          {/* Electricity Connection Available? */}
+          <YesNoField
+            label="Electricity Connection Available?"
+            value={powerNetwork.electricityConnectionAvailable}
+            onChange={(val) => handleChange('electricityConnectionAvailable', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
 
-          <div className="form-group">
-            <label className="form-label" htmlFor="electricityProvider">
-              Electricity Provider / Board Name <span style={{ color: 'var(--color-danger)' }}>*</span>
-            </label>
-            <input
-              id="electricityProvider"
-              type="text"
-              className="form-control"
-              value={powerNetwork.electricityProvider || ''}
-              onChange={(e) => handleChange('electricityProvider', e.target.value)}
-              placeholder="e.g. BSES Rajdhani, MSEDCL, TPDDL"
-              disabled={isReadOnly}
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="sanctionedLoadKw">
-              Sanctioned Power Load (KW) <span style={{ color: 'var(--color-danger)' }}>*</span>
-            </label>
-            <input
-              id="sanctionedLoadKw"
-              type="number"
-              min={1}
-              className="form-control"
-              value={powerNetwork.sanctionedLoadKw ?? 50}
-              onChange={(e) => handleChange('sanctionedLoadKw', Number(e.target.value))}
-              disabled={isReadOnly}
-              placeholder="e.g. 50"
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label" htmlFor="avgMonthlyKwh">
-              Monthly Average Consumption (KWH)
-            </label>
-            <input
-              id="avgMonthlyKwh"
-              type="number"
-              min={0}
-              className="form-control"
-              value={powerNetwork.avgMonthlyKwh ?? 3500}
-              onChange={(e) => handleChange('avgMonthlyKwh', Number(e.target.value))}
-              disabled={isReadOnly}
-              placeholder="e.g. 3500"
-            />
-          </div>
-
-          {/* Electricity Bill Upload */}
-          <div
-            className="form-group"
-            style={{
-              gridColumn: '1 / -1',
-              padding: 14,
-              borderRadius: 'var(--radius-md, 8px)',
-              background: 'var(--bg-subtle, #f8fafc)',
-              border: '1px solid var(--border-color, #e2e8f0)',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 12,
-            }}
-          >
-            <div>
-              <strong style={{ fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <FileText size={16} color="var(--color-primary)" />
-                Electricity Bill (Last 3 Months) <span style={{ color: 'var(--color-danger)' }}>*</span>
-              </strong>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                Mandatory document verifying sanctioned commercial load and active meter connection (PDF ≤ 10MB or JPG ≤ 2MB).
-              </span>
-              {getDoc('electricity_bill') && (
-                <div style={{ fontSize: '0.75rem', color: 'var(--color-success, #15803d)', marginTop: 4, display: 'flex', alignItems: 'center', gap: 4 }}>
-                  <Check size={14} /> Uploaded: {getDoc('electricity_bill').fileName}
-                </div>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', gap: 8 }}>
-              {getDoc('electricity_bill') && (
-                <a
-                  href={getDoc('electricity_bill').fileUrl}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="btn btn-xs btn-secondary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                >
-                  <Eye size={12} /> View
-                </a>
-              )}
-              {!isReadOnly && (
-                <label
-                  className="btn btn-xs btn-primary"
-                  style={{ display: 'inline-flex', alignItems: 'center', gap: 4, cursor: 'pointer' }}
-                >
-                  <Upload size={12} className={uploadingDoc === 'electricity_bill' ? 'animate-spin' : ''} />
-                  {uploadingDoc === 'electricity_bill' ? 'Uploading...' : getDoc('electricity_bill') ? 'Replace Bill' : 'Upload Bill'}
-                  <input
-                    type="file"
-                    accept=".pdf,application/pdf,.jpg,.jpeg,image/jpeg"
-                    style={{ display: 'none' }}
-                    onChange={(e) => {
-                      if (e.target.files?.[0]) {
-                        handleFileUpload(e.target.files[0], 'electricity_bill', 'Electricity Bill (Last 3 Months)');
-                      }
-                    }}
-                    disabled={uploadingDoc === 'electricity_bill'}
-                  />
-                </label>
-              )}
-            </div>
-          </div>
-        </div>
-      </div>
-
-      {/* ── Section 2: Online UPS Backup (FRD Sec. 10) ── */}
-      <div className="card" style={{ padding: 24 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
-          <Zap size={20} color="var(--color-primary, #2563eb)" />
-          <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary, #1e293b)' }}>
-            2. Dedicated Online UPS Backup (FRD Sec. 10)
-          </h3>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-          <div className="form-group">
-            <label className="form-label">Dedicated Online UPS Available? <span style={{ color: 'var(--color-danger)' }}>*</span></label>
-            <select
-              className="form-control"
-              value={powerNetwork.upsAvailable ? 'Yes' : 'No'}
-              onChange={(e) => handleChange('upsAvailable', e.target.value === 'Yes')}
-              disabled={isReadOnly}
-            >
-              <option value="Yes">Yes, Dedicated Online UPS</option>
-              <option value="No">No</option>
-            </select>
-          </div>
-
-          {powerNetwork.upsAvailable && (
-            <>
-              <div className="form-group">
-                <label className="form-label">UPS Capacity (KVA) <span style={{ color: 'var(--color-danger)' }}>*</span></label>
-                <input
-                  type="number"
-                  min={1}
-                  className="form-control"
-                  value={powerNetwork.upsCapacityKva ?? 20}
-                  onChange={(e) => handleChange('upsCapacityKva', Number(e.target.value))}
-                  disabled={isReadOnly}
-                  placeholder="e.g. 20"
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Backup Duration on Full Load (Minutes) <span style={{ color: 'var(--color-danger)' }}>*</span></label>
-                <input
-                  type="number"
-                  min={15}
-                  className="form-control"
-                  value={powerNetwork.upsBackupDurationMins ?? 60}
-                  onChange={(e) => handleChange('upsBackupDurationMins', Number(e.target.value))}
-                  disabled={isReadOnly}
-                  placeholder="e.g. 60"
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Battery Health / Age (Months)</label>
-                <input
-                  type="number"
-                  min={1}
-                  className="form-control"
-                  value={powerNetwork.batteryAgeMonths ?? 12}
-                  onChange={(e) => handleChange('batteryAgeMonths', Number(e.target.value))}
-                  disabled={isReadOnly}
-                  placeholder="Age in months"
-                />
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">UPS Model / Vendor</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  value={powerNetwork.upsModel || ''}
-                  onChange={(e) => handleChange('upsModel', e.target.value)}
-                  disabled={isReadOnly}
-                  placeholder="e.g. APC Smart-UPS VT 20kVA"
-                />
-              </div>
-
-              {/* UPS Invoice & Photo Uploads */}
-              <div
-                style={{
-                  gridColumn: '1 / -1',
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(auto-fit, minmax(280px, 1fr))',
-                  gap: 12,
-                  marginTop: 6,
-                }}
-              >
-                <div
-                  style={{
-                    padding: 12,
-                    borderRadius: 'var(--radius-md, 6px)',
-                    background: 'var(--bg-subtle, #f8fafc)',
-                    border: '1px solid var(--border-color, #e2e8f0)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <div>
-                    <strong style={{ fontSize: '0.8125rem' }}>UPS Purchase Invoice / AMC Document</strong>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>PDF / JPG proof</div>
-                    {getDoc('ups_invoice') && (
-                      <span style={{ fontSize: '0.72rem', color: 'var(--color-success)' }}>Uploaded</span>
-                    )}
-                  </div>
-                  {!isReadOnly && (
-                    <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
-                      <Upload size={12} /> Upload
-                      <input
-                        type="file"
-                        accept=".pdf,application/pdf,.jpg,.jpeg,image/jpeg"
-                        style={{ display: 'none' }}
-                        onChange={(e) => {
-                          if (e.target.files?.[0]) {
-                            handleFileUpload(e.target.files[0], 'ups_invoice', 'UPS Purchase Invoice / AMC');
-                          }
-                        }}
-                      />
-                    </label>
-                  )}
-                </div>
-
-                <div
-                  style={{
-                    padding: 12,
-                    borderRadius: 'var(--radius-md, 6px)',
-                    background: 'var(--bg-subtle, #f8fafc)',
-                    border: '1px solid var(--border-color, #e2e8f0)',
-                    display: 'flex',
-                    justifyContent: 'space-between',
-                    alignItems: 'center',
-                  }}
-                >
-                  <div>
-                    <strong style={{ fontSize: '0.8125rem' }}>UPS Setup & Battery Bank Photo</strong>
-                    <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>JPG format ≤ 2MB</div>
-                    {getDoc('ups_photo') && (
-                      <span style={{ fontSize: '0.72rem', color: 'var(--color-success)' }}>Uploaded</span>
-                    )}
-                  </div>
-                  {!isReadOnly && (
-                    <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
-                      <Upload size={12} /> Upload Photo
-                      <input
-                        type="file"
-                        accept=".jpg,.jpeg,image/jpeg"
-                        style={{ display: 'none' }}
-                        onChange={(e) => {
-                          if (e.target.files?.[0]) {
-                            handleFileUpload(e.target.files[0], 'ups_photo', 'UPS Setup Photo', true);
-                          }
-                        }}
-                      />
-                    </label>
-                  )}
-                </div>
-              </div>
-            </>
-          )}
-        </div>
-      </div>
-
-      {/* ── Section 3: Generator Backup (FRD Sec. 10) ── */}
-      <div className="card" style={{ padding: 24 }}>
-        <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
-          <Zap size={20} color="var(--color-primary, #2563eb)" />
-          <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary, #1e293b)' }}>
-            3. Generator Backup (Primary & Secondary DG Sets) (FRD Sec. 10)
-          </h3>
-        </div>
-
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-          <div className="form-group">
-            <label className="form-label">Primary Generator Available? <span style={{ color: 'var(--color-danger)' }}>*</span></label>
-            <select
-              className="form-control"
-              value={powerNetwork.generatorAvailable ?? powerNetwork.gensetAvailable ? 'Yes' : 'No'}
-              onChange={(e) => {
-                const val = e.target.value === 'Yes';
-                handleChange('generatorAvailable', val);
-                handleChange('gensetAvailable', val);
+          {powerNetwork.electricityConnectionAvailable === true && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 8,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
               }}
-              disabled={isReadOnly}
             >
-              <option value="Yes">Yes, Dedicated DG Set</option>
-              <option value="No">No</option>
-            </select>
-          </div>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))', gap: 12 }}>
+                <div className="form-group">
+                  <label className="form-label">
+                    Electricity Connection Type <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <select
+                    className="form-control"
+                    value={powerNetwork.connectionType ?? ''}
+                    onChange={(e) => handleChange('connectionType', e.target.value)}
+                    disabled={isReadOnly}
+                  >
+                    <option value="">Select connection type</option>
+                    {ELECTRICITY_CONNECTION_TYPES.map((t) => (
+                      <option key={t} value={t}>{t}</option>
+                    ))}
+                  </select>
+                </div>
 
-          {(powerNetwork.generatorAvailable ?? powerNetwork.gensetAvailable) && (
-            <>
-              <div className="form-group">
-                <label className="form-label">Generator Capacity (KVA) <span style={{ color: 'var(--color-danger)' }}>*</span></label>
-                <input
-                  type="number"
-                  min={1}
-                  className="form-control"
-                  value={powerNetwork.generatorCapacityKva ?? powerNetwork.gensetCapacityKva ?? 40}
-                  onChange={(e) => {
-                    const num = Number(e.target.value);
-                    handleChange('generatorCapacityKva', num);
-                    handleChange('gensetCapacityKva', num);
-                  }}
-                  disabled={isReadOnly}
-                  placeholder="e.g. 40"
-                />
+                {powerNetwork.connectionType === 'Other' && (
+                  <div className="form-group">
+                    <label className="form-label">
+                      Specify Electricity Connection Type <span style={{ color: '#dc2626' }}>*</span>
+                    </label>
+                    <input
+                      type="text"
+                      className="form-control"
+                      placeholder="Specify connection type"
+                      value={powerNetwork.specifiedConnectionType ?? ''}
+                      onChange={(e) => handleChange('specifiedConnectionType', e.target.value)}
+                      disabled={isReadOnly}
+                    />
+                  </div>
+                )}
+
+                <div className="form-group">
+                  <label className="form-label">
+                    Electricity Provider / Distribution Company Name <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g. BSES Rajdhani / MSEDCL / BESCOM"
+                    value={powerNetwork.electricityProvider ?? ''}
+                    onChange={(e) => handleChange('electricityProvider', e.target.value)}
+                    disabled={isReadOnly}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">
+                    Sanctioned / Connected Load (KW) <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="number"
+                    step="0.1"
+                    min="0.1"
+                    className="form-control"
+                    placeholder="Positive decimal value"
+                    value={powerNetwork.sanctionedLoadKw ?? ''}
+                    onChange={(e) => handleChange('sanctionedLoadKw', e.target.value)}
+                    disabled={isReadOnly}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">
+                    Average Monthly Electricity Consumption (Units/KWH) <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="0"
+                    step="0.1"
+                    className="form-control"
+                    placeholder="Non-negative number"
+                    value={powerNetwork.avgMonthlyKwh ?? ''}
+                    onChange={(e) => handleChange('avgMonthlyKwh', e.target.value)}
+                    disabled={isReadOnly}
+                  />
+                </div>
               </div>
 
+              <YesNoField
+                label="Electricity Bill Available?"
+                value={powerNetwork.electricityBillAvailable}
+                onChange={(val) => handleChange('electricityBillAvailable', val)}
+                mandatory
+                disabled={isReadOnly}
+              />
+            </div>
+          )}
+
+          {/* UPS Available? */}
+          <YesNoField
+            label="UPS Available?"
+            value={powerNetwork.upsAvailable}
+            onChange={(val) => handleChange('upsAvailable', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
+
+          {powerNetwork.upsAvailable === true && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 8,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                <div className="form-group">
+                  <label className="form-label">
+                    UPS Capacity (KVA) <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.1"
+                    className="form-control"
+                    placeholder="Enter UPS capacity in KVA"
+                    value={powerNetwork.upsCapacityKva ?? ''}
+                    onChange={(e) => handleChange('upsCapacityKva', e.target.value)}
+                    disabled={isReadOnly}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">
+                    UPS Backup Duration (Minutes) <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="number"
+                    min="1"
+                    className="form-control"
+                    placeholder="Enter backup duration in minutes"
+                    value={powerNetwork.upsBackupDurationMins ?? ''}
+                    onChange={(e) => handleChange('upsBackupDurationMins', e.target.value)}
+                    disabled={isReadOnly}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">
+                    UPS Make / Model <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g. APC / Emerson / Luminous"
+                    value={powerNetwork.upsModel ?? ''}
+                    onChange={(e) => handleChange('upsModel', e.target.value)}
+                    disabled={isReadOnly}
+                  />
+                </div>
+              </div>
+
+              <MediaUploadBox
+                label="UPS Photos / Invoice"
+                mandatory
+                multiple
+                isDocument
+                assets={getMediaList('UPS', 'ups_photos_invoice')}
+                uploadingKey={uploadingKey}
+                fieldKey="UPS:ups_photos_invoice"
+                disabled={isReadOnly}
+                onUploadFiles={(files) =>
+                  handleMediaUpload(files, {
+                    entityId: 'UPS',
+                    fieldKey: 'ups_photos_invoice',
+                    isDocument: true,
+                    allowMultiple: true,
+                  })
+                }
+                onDeleteAsset={onDeleteMedia}
+                onPreviewAsset={handlePreviewMedia}
+              />
+            </div>
+          )}
+
+          {/* Generator / Genset Available? */}
+          <YesNoField
+            label="Generator / Genset Available?"
+            value={powerNetwork.gensetAvailable}
+            onChange={(val) => handleChange('gensetAvailable', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
+
+          {powerNetwork.gensetAvailable === true && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 8,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                <div className="form-group">
+                  <label className="form-label">
+                    Generator / Genset Capacity (KVA) <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.1"
+                    className="form-control"
+                    placeholder="Enter capacity in KVA"
+                    value={powerNetwork.gensetCapacityKva ?? ''}
+                    onChange={(e) => handleChange('gensetCapacityKva', e.target.value)}
+                    disabled={isReadOnly}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">
+                    Generator / Genset Fuel Type <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <select
+                    className="form-control"
+                    value={powerNetwork.generatorFuelType ?? ''}
+                    onChange={(e) => handleChange('generatorFuelType', e.target.value)}
+                    disabled={isReadOnly}
+                  >
+                    <option value="">Select fuel type</option>
+                    {GENERATOR_FUEL_TYPES.map((ft) => (
+                      <option key={ft} value={ft}>{ft}</option>
+                    ))}
+                  </select>
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">
+                    Generator / Genset Model <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="text"
+                    className="form-control"
+                    placeholder="e.g. Kirloskar / Cummins"
+                    value={powerNetwork.generatorModel ?? ''}
+                    onChange={(e) => handleChange('generatorModel', e.target.value)}
+                    disabled={isReadOnly}
+                  />
+                </div>
+              </div>
+
+              <MediaUploadBox
+                label="Generator / Genset Photos"
+                mandatory
+                multiple
+                isDocument
+                assets={getMediaList('GENSET', 'genset_photos')}
+                uploadingKey={uploadingKey}
+                fieldKey="GENSET:genset_photos"
+                disabled={isReadOnly}
+                onUploadFiles={(files) =>
+                  handleMediaUpload(files, {
+                    entityId: 'GENSET',
+                    fieldKey: 'genset_photos',
+                    isDocument: true,
+                    allowMultiple: true,
+                  })
+                }
+                onDeleteAsset={onDeleteMedia}
+                onPreviewAsset={handlePreviewMedia}
+              />
+            </div>
+          )}
+
+          {/* Backup Generator / Genset Available? */}
+          <YesNoField
+            label="Backup Generator / Genset Available?"
+            value={powerNetwork.backupGensetAvailable}
+            onChange={(val) => handleChange('backupGensetAvailable', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
+
+          {powerNetwork.backupGensetAvailable === true && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 8,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: 12 }}>
+                <div className="form-group">
+                  <label className="form-label">
+                    Backup Generator / Genset Capacity (KVA) <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <input
+                    type="number"
+                    step="0.5"
+                    min="0.1"
+                    className="form-control"
+                    placeholder="Enter backup capacity in KVA"
+                    value={powerNetwork.backupGensetCapacityKva ?? ''}
+                    onChange={(e) => handleChange('backupGensetCapacityKva', e.target.value)}
+                    disabled={isReadOnly}
+                  />
+                </div>
+
+                <div className="form-group">
+                  <label className="form-label">
+                    Backup Generator / Genset Fuel Type <span style={{ color: '#dc2626' }}>*</span>
+                  </label>
+                  <select
+                    className="form-control"
+                    value={powerNetwork.backupGeneratorFuelType ?? ''}
+                    onChange={(e) => handleChange('backupGeneratorFuelType', e.target.value)}
+                    disabled={isReadOnly}
+                  >
+                    <option value="">Select fuel type</option>
+                    {GENERATOR_FUEL_TYPES.map((ft) => (
+                      <option key={ft} value={ft}>{ft}</option>
+                    ))}
+                  </select>
+                </div>
+              </div>
+
+              <MediaUploadBox
+                label="Backup Generator / Genset Photo"
+                mandatory
+                multiple
+                isDocument
+                assets={getMediaList('BACKUP_GENSET', 'backup_genset_photos')}
+                uploadingKey={uploadingKey}
+                fieldKey="BACKUP_GENSET:backup_genset_photos"
+                disabled={isReadOnly}
+                onUploadFiles={(files) =>
+                  handleMediaUpload(files, {
+                    entityId: 'BACKUP_GENSET',
+                    fieldKey: 'backup_genset_photos',
+                    isDocument: true,
+                    allowMultiple: true,
+                  })
+                }
+                onDeleteAsset={onDeleteMedia}
+                onPreviewAsset={handlePreviewMedia}
+              />
+            </div>
+          )}
+
+          {/* Power Backup Sufficient & Electrician Availability */}
+          <YesNoField
+            label="Power Backup Sufficient for Examination Requirements?"
+            value={powerNetwork.powerBackupSufficient}
+            onChange={(val) => handleChange('powerBackupSufficient', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
+
+          <YesNoField
+            label="Will the Electrician Be Available During Exam Time?"
+            value={powerNetwork.electricianAvailableOnsite}
+            onChange={(val) => handleChange('electricianAvailableOnsite', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
+
+          {powerNetwork.electricianAvailableOnsite === false && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 8,
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
               <div className="form-group">
-                <label className="form-label">Generator Fuel Type <span style={{ color: 'var(--color-danger)' }}>*</span></label>
+                <label className="form-label">
+                  If Electrician Is Not Available, How Long Will It Take to Arrange an Electrician? <span style={{ color: '#dc2626' }}>*</span>
+                </label>
                 <select
                   className="form-control"
-                  value={powerNetwork.generatorFuelType || 'Diesel'}
-                  onChange={(e) => handleChange('generatorFuelType', e.target.value)}
+                  value={powerNetwork.electricianArrangementTime ?? ''}
+                  onChange={(e) => handleChange('electricianArrangementTime', e.target.value)}
                   disabled={isReadOnly}
                 >
-                  {GENERATOR_FUEL_TYPES.map((f) => (
-                    <option key={f} value={f}>{f}</option>
+                  <option value="">Select arrangement time</option>
+                  {ARRANGEMENT_TIME_OPTIONS.map((opt) => (
+                    <option key={opt} value={opt}>{opt}</option>
                   ))}
                 </select>
               </div>
 
               <div className="form-group">
-                <label className="form-label">Auto Switchover (AMF Panel) Active? <span style={{ color: 'var(--color-danger)' }}>*</span></label>
-                <select
+                <label className="form-label">Electrician Arrangement Remarks</label>
+                <textarea
+                  rows={2}
                   className="form-control"
-                  value={powerNetwork.autoSwitchover ?? powerNetwork.generatorAutoSwitchover ? 'Yes' : 'No'}
-                  onChange={(e) => {
-                    const val = e.target.value === 'Yes';
-                    handleChange('autoSwitchover', val);
-                    handleChange('generatorAutoSwitchover', val);
-                  }}
-                  disabled={isReadOnly}
-                >
-                  <option value="Yes">Yes (Automatic Mains Failure Panel)</option>
-                  <option value="No">No (Manual Changeover Switch)</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">DG Fuel Contract / Storage Available?</label>
-                <select
-                  className="form-control"
-                  value={powerNetwork.dgFuelArrangement ? 'Yes' : 'No'}
-                  onChange={(e) => handleChange('dgFuelArrangement', e.target.value === 'Yes')}
-                  disabled={isReadOnly}
-                >
-                  <option value="Yes">Yes, min 8 hours fuel storage/contract</option>
-                  <option value="No">No</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Secondary / Backup Generator Available?</label>
-                <select
-                  className="form-control"
-                  value={powerNetwork.backupGeneratorAvailable ?? powerNetwork.backupGensetAvailable ? 'Yes' : 'No'}
-                  onChange={(e) => {
-                    const val = e.target.value === 'Yes';
-                    handleChange('backupGeneratorAvailable', val);
-                    handleChange('backupGensetAvailable', val);
-                  }}
-                  disabled={isReadOnly}
-                >
-                  <option value="Yes">Yes, Secondary Standby DG</option>
-                  <option value="No">No</option>
-                </select>
-              </div>
-
-              {(powerNetwork.backupGeneratorAvailable ?? powerNetwork.backupGensetAvailable) && (
-                <div className="form-group">
-                  <label className="form-label">Secondary DG Capacity (KVA)</label>
-                  <input
-                    type="number"
-                    min={1}
-                    className="form-control"
-                    value={powerNetwork.backupGeneratorCapacityKva ?? powerNetwork.backupGensetCapacityKva ?? 30}
-                    onChange={(e) => {
-                      const num = Number(e.target.value);
-                      handleChange('backupGeneratorCapacityKva', num);
-                      handleChange('backupGensetCapacityKva', num);
-                    }}
-                    disabled={isReadOnly}
-                    placeholder="e.g. 30"
-                  />
-                </div>
-              )}
-
-              <div className="form-group">
-                <label className="form-label">Dedicated Electrician Available on Exam Day?</label>
-                <select
-                  className="form-control"
-                  value={powerNetwork.electricianSlaAvailable ?? powerNetwork.electricianAvailableOnsite ? 'Yes' : 'No'}
-                  onChange={(e) => {
-                    const val = e.target.value === 'Yes';
-                    handleChange('electricianSlaAvailable', val);
-                    handleChange('electricianAvailableOnsite', val);
-                  }}
-                  disabled={isReadOnly}
-                >
-                  <option value="Yes">Yes, Certified SLA on-site</option>
-                  <option value="No">No</option>
-                </select>
-              </div>
-
-              <div className="form-group">
-                <label className="form-label">Electrician Name & Contact Details</label>
-                <input
-                  type="text"
-                  className="form-control"
-                  value={powerNetwork.electricianSlaDetails || ''}
-                  onChange={(e) => handleChange('electricianSlaDetails', e.target.value)}
-                  placeholder="Technician name / Contact number"
+                  placeholder="Enter electrician arrangement details / on-call vendor remarks"
+                  value={powerNetwork.electricianArrangementRemarks ?? ''}
+                  onChange={(e) => handleChange('electricianArrangementRemarks', e.target.value)}
                   disabled={isReadOnly}
                 />
               </div>
-
-              {/* Generator Photo Upload */}
-              <div
-                style={{
-                  gridColumn: '1 / -1',
-                  padding: 12,
-                  borderRadius: 'var(--radius-md, 6px)',
-                  background: 'var(--bg-subtle, #f8fafc)',
-                  border: '1px solid var(--border-color, #e2e8f0)',
-                  display: 'flex',
-                  justifyContent: 'space-between',
-                  alignItems: 'center',
-                }}
-              >
-                <div>
-                  <strong style={{ fontSize: '0.8125rem' }}>Generator (DG Set) Installation Photo</strong>
-                  <div style={{ fontSize: '0.72rem', color: 'var(--text-secondary)' }}>Clear photo of DG set and fuel tank (JPG ≤ 2MB)</div>
-                  {getDoc('generator_photo') && (
-                    <span style={{ fontSize: '0.72rem', color: 'var(--color-success)' }}>Uploaded</span>
-                  )}
-                </div>
-                {!isReadOnly && (
-                  <label className="btn btn-xs btn-secondary" style={{ cursor: 'pointer' }}>
-                    <Upload size={12} /> Upload Photo
-                    <input
-                      type="file"
-                      accept=".jpg,.jpeg,image/jpeg"
-                      style={{ display: 'none' }}
-                      onChange={(e) => {
-                        if (e.target.files?.[0]) {
-                          handleFileUpload(e.target.files[0], 'generator_photo', 'Generator Photo', true);
-                        }
-                      }}
-                    />
-                  </label>
-                )}
-              </div>
-            </>
+            </div>
           )}
+
+          {/* Network Administrators Count + Repeatable Entries */}
+          <div
+            style={{
+              padding: 14,
+              borderRadius: 8,
+              background: '#f8fafc',
+              border: '1px solid #e2e8f0',
+              display: 'flex',
+              flexDirection: 'column',
+              gap: 12,
+            }}
+          >
+            <div className="form-group" style={{ maxWidth: 420 }}>
+              <label className="form-label" style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
+                <Users size={15} color="#2563eb" />
+                <span>
+                  How Many Network Administrators Will Be Assigned to the Centre?{' '}
+                  <span style={{ color: '#dc2626' }}>*</span>
+                </span>
+              </label>
+              <input
+                type="number"
+                min="1"
+                max="20"
+                className="form-control"
+                placeholder="Enter positive integer"
+                value={powerNetwork.networkAdminsCount ?? ''}
+                onChange={(e) => handleAdminsCountChange(e.target.value)}
+                disabled={isReadOnly}
+              />
+            </div>
+
+            {adminsCount > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                {adminsList.map((admin, idx) => (
+                  <div
+                    key={idx}
+                    style={{
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))',
+                      gap: 12,
+                      padding: 12,
+                      background: '#ffffff',
+                      borderRadius: 8,
+                      border: '1px solid #e2e8f0',
+                    }}
+                  >
+                    <div className="form-group">
+                      <label className="form-label">
+                        Network Administrator #{idx + 1} Name <span style={{ color: '#dc2626' }}>*</span>
+                      </label>
+                      <input
+                        type="text"
+                        className="form-control"
+                        placeholder="Enter full name"
+                        value={admin.name}
+                        onChange={(e) => handleAdminFieldChange(idx, 'name', e.target.value)}
+                        disabled={isReadOnly}
+                      />
+                    </div>
+
+                    <div className="form-group">
+                      <label className="form-label">
+                        Network Administrator #{idx + 1} Contact Number <span style={{ color: '#dc2626' }}>*</span>
+                      </label>
+                      <input
+                        type="tel"
+                        maxLength={15}
+                        className="form-control"
+                        placeholder="Enter 10-digit mobile number"
+                        value={admin.contactNumber}
+                        onChange={(e) =>
+                          handleAdminFieldChange(idx, 'contactNumber', e.target.value.replace(/\D/g, ''))
+                        }
+                        disabled={isReadOnly}
+                      />
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="form-group">
+            <label className="form-label">Power Backup Remarks (Optional)</label>
+            <textarea
+              rows={2}
+              className="form-control"
+              placeholder="Enter any additional remarks on power backup infrastructure"
+              value={powerNetwork.powerBackupRemarks ?? ''}
+              onChange={(e) => handleChange('powerBackupRemarks', e.target.value)}
+              disabled={isReadOnly}
+            />
+          </div>
         </div>
       </div>
 
-      {/* ── Section 4: Internet, LAN & Structured Network (FRD Sec. 10) ── */}
+      {/* ═══════════════════════════════════════════════════════════════════════
+          10.2 Network Infrastructure
+      ═══════════════════════════════════════════════════════════════════════ */}
       <div className="card" style={{ padding: 24 }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 10, marginBottom: 18 }}>
-          <Wifi size={20} color="var(--color-primary, #2563eb)" />
+          <Wifi size={20} color="#2563eb" />
           <h3 style={{ margin: 0, fontSize: '1.05rem', fontWeight: 700, color: 'var(--text-primary, #1e293b)' }}>
-            4. Dual High-Speed Internet & Structured LAN Network (FRD Sec. 10)
+            10.2 Network Infrastructure
           </h3>
         </div>
 
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
-          <div className="form-group">
-            <label className="form-label">Dedicated Leased Line / Fiber?</label>
-            <select
-              className="form-control"
-              value={powerNetwork.dedicatedInternetLine ?? powerNetwork.primaryInternet ? 'Yes' : 'No'}
-              onChange={(e) => {
-                const val = e.target.value === 'Yes';
-                handleChange('dedicatedInternetLine', val);
-                handleChange('primaryInternet', val);
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
+          <YesNoField
+            label="1 GBPS Core Switch Available?"
+            value={powerNetwork.coreSwitch1Gbps}
+            onChange={(val) => handleChange('coreSwitch1Gbps', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
+
+          {/* Primary Internet Available? */}
+          <YesNoField
+            label="Primary Internet Available?"
+            value={powerNetwork.primaryInternet}
+            onChange={(val) => handleChange('primaryInternet', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
+
+          {powerNetwork.primaryInternet === true && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 8,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+                gap: 12,
               }}
-              disabled={isReadOnly}
             >
-              <option value="Yes">Yes, Dedicated Optical Fiber Leased Line</option>
-              <option value="No">Broadband / Shared Connection</option>
-            </select>
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Primary ISP Name <span style={{ color: 'var(--color-danger)' }}>*</span></label>
-            <input
-              type="text"
-              className="form-control"
-              value={powerNetwork.primaryIspName || ''}
-              onChange={(e) => handleChange('primaryIspName', e.target.value)}
-              placeholder="e.g. Airtel Enterprise, Tata Tele, BSNL"
-              disabled={isReadOnly}
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Primary Bandwidth (Mbps) <span style={{ color: 'var(--color-danger)' }}>*</span></label>
-            <input
-              type="number"
-              min={10}
-              className="form-control"
-              value={powerNetwork.primaryBandwidthMbps ?? powerNetwork.primaryIspBandwidthMbps ?? 100}
-              onChange={(e) => {
-                const num = Number(e.target.value);
-                handleChange('primaryBandwidthMbps', num);
-                handleChange('primaryIspBandwidthMbps', num);
-              }}
-              disabled={isReadOnly}
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Secondary ISP Available? (Failover)</label>
-            <select
-              className="form-control"
-              value={powerNetwork.secondaryIspAvailable ?? powerNetwork.backupInternet ? 'Yes' : 'No'}
-              onChange={(e) => {
-                const val = e.target.value === 'Yes';
-                handleChange('secondaryIspAvailable', val);
-                handleChange('backupInternet', val);
-              }}
-              disabled={isReadOnly}
-            >
-              <option value="Yes">Yes, Redundant Secondary ISP</option>
-              <option value="No">No</option>
-            </select>
-          </div>
-
-          {(powerNetwork.secondaryIspAvailable ?? powerNetwork.backupInternet) && (
-            <>
               <div className="form-group">
-                <label className="form-label">Secondary ISP Name</label>
+                <label className="form-label">
+                  Primary ISP Name <span style={{ color: '#dc2626' }}>*</span>
+                </label>
                 <input
                   type="text"
                   className="form-control"
-                  value={powerNetwork.secondaryIspName || ''}
-                  onChange={(e) => handleChange('secondaryIspName', e.target.value)}
-                  placeholder="e.g. Jio Fiber, RailWire"
+                  placeholder="e.g. Airtel / Jio / BSNL / Tata Tele"
+                  value={powerNetwork.primaryIspName ?? ''}
+                  onChange={(e) => handleChange('primaryIspName', e.target.value)}
                   disabled={isReadOnly}
                 />
               </div>
 
               <div className="form-group">
-                <label className="form-label">Secondary Bandwidth (Mbps)</label>
-                <input
-                  type="number"
-                  min={10}
+                <label className="form-label">
+                  Primary Connection Bandwidth <span style={{ color: '#dc2626' }}>*</span>
+                </label>
+                <select
                   className="form-control"
-                  value={powerNetwork.secondaryBandwidthMbps ?? powerNetwork.secondaryIspBandwidthMbps ?? 50}
+                  value={powerNetwork.primaryBandwidthLabel ?? ''}
                   onChange={(e) => {
-                    const num = Number(e.target.value);
-                    handleChange('secondaryBandwidthMbps', num);
-                    handleChange('secondaryIspBandwidthMbps', num);
+                    const label = e.target.value;
+                    setPowerNetwork((prev) => ({
+                      ...prev,
+                      primaryBandwidthLabel: label,
+                      primaryIspBandwidthMbps: parseBandwidthMbps(label),
+                    }));
                   }}
+                  disabled={isReadOnly}
+                >
+                  <option value="">Select bandwidth</option>
+                  {BANDWIDTH_OPTIONS.map((bw) => (
+                    <option key={bw} value={bw}>{bw}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
+          )}
+
+          {/* Backup Internet Available? */}
+          <YesNoField
+            label="Backup Internet Available?"
+            value={powerNetwork.backupInternet}
+            onChange={(val) => handleChange('backupInternet', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
+
+          {powerNetwork.backupInternet === true && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 8,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(230px, 1fr))',
+                gap: 12,
+              }}
+            >
+              <div className="form-group">
+                <label className="form-label">
+                  Secondary ISP Name <span style={{ color: '#dc2626' }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="Enter secondary ISP name"
+                  value={powerNetwork.secondaryIspName ?? ''}
+                  onChange={(e) => handleChange('secondaryIspName', e.target.value)}
                   disabled={isReadOnly}
                 />
               </div>
-            </>
+
+              <div className="form-group">
+                <label className="form-label">
+                  Secondary Connection Bandwidth <span style={{ color: '#dc2626' }}>*</span>
+                </label>
+                <select
+                  className="form-control"
+                  value={powerNetwork.secondaryBandwidthLabel ?? ''}
+                  onChange={(e) => {
+                    const label = e.target.value;
+                    setPowerNetwork((prev) => ({
+                      ...prev,
+                      secondaryBandwidthLabel: label,
+                      secondaryIspBandwidthMbps: parseBandwidthMbps(label),
+                    }));
+                  }}
+                  disabled={isReadOnly}
+                >
+                  <option value="">Select bandwidth</option>
+                  {BANDWIDTH_OPTIONS.map((bw) => (
+                    <option key={bw} value={bw}>{bw}</option>
+                  ))}
+                </select>
+              </div>
+            </div>
           )}
 
-          <div className="form-group">
-            <label className="form-label">Core LAN Switch Architecture</label>
-            <select
-              className="form-control"
-              value={powerNetwork.coreSwitch1Gbps ?? powerNetwork.switchType?.includes('Gigabit') ? 'Yes' : 'No'}
-              onChange={(e) => handleChange('coreSwitch1Gbps', e.target.value === 'Yes')}
-              disabled={isReadOnly}
-            >
-              <option value="Yes">1 Gbps Full Duplex Gigabit Managed Switch</option>
-              <option value="No">100 Mbps Standard Switch</option>
-            </select>
-          </div>
+          {/* Dongle in Case of College Internet Failure */}
+          <YesNoField
+            label="Will the Institute Provide a Dongle in Case of College Internet Failure?"
+            value={powerNetwork.backupDonglesAvailable}
+            onChange={(val) => handleChange('backupDonglesAvailable', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
 
-          <div className="form-group">
-            <label className="form-label">LAN Cabling & Topology</label>
+          {powerNetwork.backupDonglesAvailable === true && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 8,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+              }}
+            >
+              <div className="form-group">
+                <label className="form-label">
+                  Dongle Provider / Number <span style={{ color: '#dc2626' }}>*</span>
+                </label>
+                <input
+                  type="text"
+                  className="form-control"
+                  placeholder="e.g. JioFi / Airtel 4G (2 units)"
+                  value={powerNetwork.backupDonglesDetails ?? ''}
+                  onChange={(e) => handleChange('backupDonglesDetails', e.target.value)}
+                  disabled={isReadOnly}
+                />
+              </div>
+            </div>
+          )}
+
+          {/* Extra Switches, Patch Cables, or Crimping Tools */}
+          <YesNoField
+            label="Are Extra Switches, Patch Cables, or Crimping Tools Available at the Institute?"
+            value={powerNetwork.extraHardwareAvailable}
+            onChange={(val) => handleChange('extraHardwareAvailable', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
+
+          {powerNetwork.extraHardwareAvailable === true && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 8,
+                background: '#f8fafc',
+                border: '1px solid #e2e8f0',
+              }}
+            >
+              <label className="form-label" style={{ marginBottom: 8, display: 'block' }}>
+                Available Items (Multi-select) <span style={{ color: '#dc2626' }}>*</span>
+              </label>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
+                {SPARE_HARDWARE_OPTIONS.map((item) => {
+                  const checked = spareItems.includes(item);
+                  return (
+                    <label
+                      key={item}
+                      style={{
+                        display: 'inline-flex',
+                        alignItems: 'center',
+                        gap: 6,
+                        padding: '6px 12px',
+                        borderRadius: 6,
+                        border: checked ? '1px solid #2563eb' : '1px solid #cbd5e1',
+                        background: checked ? '#eff6ff' : '#ffffff',
+                        fontSize: '0.8125rem',
+                        fontWeight: checked ? 600 : 500,
+                        cursor: isReadOnly ? 'default' : 'pointer',
+                      }}
+                    >
+                      <input
+                        type="checkbox"
+                        checked={checked}
+                        disabled={isReadOnly}
+                        onChange={() => toggleSpareItem(item)}
+                      />
+                      {item}
+                    </label>
+                  );
+                })}
+              </div>
+            </div>
+          )}
+
+          {powerNetwork.extraHardwareAvailable === false && (
+            <div
+              style={{
+                padding: 14,
+                borderRadius: 8,
+                background: '#fffbeb',
+                border: '1px solid #fde68a',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 12,
+              }}
+            >
+              <YesNoField
+                label="If Not Available, Can These Be Arranged Within Short Notice?"
+                value={powerNetwork.spareArrangeShortNotice}
+                onChange={(val) => handleChange('spareArrangeShortNotice', val)}
+                disabled={isReadOnly}
+              />
+
+              {powerNetwork.spareArrangeShortNotice === true && (
+                <div className="form-group">
+                  <label className="form-label">Expected Arrangement Time</label>
+                  <select
+                    className="form-control"
+                    value={powerNetwork.spareArrangementTimeLabel ?? ''}
+                    onChange={(e) => handleChange('spareArrangementTimeLabel', e.target.value)}
+                    disabled={isReadOnly}
+                  >
+                    <option value="">Select expected arrangement time</option>
+                    {ARRANGEMENT_TIME_OPTIONS.map((opt) => (
+                      <option key={opt} value={opt}>{opt}</option>
+                    ))}
+                  </select>
+                </div>
+              )}
+            </div>
+          )}
+
+          {/* IP Scanning & Network Diagram */}
+          <YesNoField
+            label="IP Scanning Available?"
+            value={powerNetwork.ipScanningAvailable}
+            onChange={(val) => handleChange('ipScanningAvailable', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
+
+          <YesNoField
+            label="Network Diagram Available?"
+            value={powerNetwork.networkDiagramAvailable}
+            onChange={(val) => handleChange('networkDiagramAvailable', val)}
+            mandatory
+            disabled={isReadOnly}
+          />
+
+          {powerNetwork.networkDiagramAvailable === true && (
+            <MediaUploadBox
+              label="Network Diagram (Document Upload)"
+              mandatory
+              multiple={false}
+              isDocument
+              assets={
+                networkDiagramDoc
+                  ? [{ ...networkDiagramDoc, finalSizeBytes: networkDiagramDoc.fileSize }]
+                  : []
+              }
+              uploadingKey={uploadingKey}
+              fieldKey="NETWORK:network_diagram"
+              disabled={isReadOnly}
+              onUploadFiles={handleDiagramUpload}
+              onDeleteAsset={onDeleteDocument}
+              onPreviewAsset={() => onViewDocument && onViewDocument(networkDiagramDoc)}
+            />
+          )}
+
+          {/* LAN Type */}
+          <div className="form-group" style={{ maxWidth: 340 }}>
+            <label className="form-label">
+              LAN Type <span style={{ color: '#dc2626' }}>*</span>
+            </label>
             <select
               className="form-control"
-              value={powerNetwork.lanType || 'Single LAN'}
+              value={powerNetwork.lanType ?? ''}
               onChange={(e) => handleChange('lanType', e.target.value)}
               disabled={isReadOnly}
             >
+              <option value="">Select LAN type</option>
               {LAN_TYPES.map((lt) => (
                 <option key={lt} value={lt}>{lt}</option>
               ))}
             </select>
           </div>
 
-          <div className="form-group">
-            <label className="form-label">Backup 4G / 5G Wireless Dongles Count</label>
-            <input
-              type="number"
-              min={0}
-              className="form-control"
-              value={powerNetwork.wirelessDonglesCount ?? powerNetwork.backupDonglesCount ?? 2}
-              onChange={(e) => {
-                const num = Number(e.target.value);
-                handleChange('wirelessDonglesCount', num);
-                handleChange('backupDonglesCount', num);
-              }}
-              disabled={isReadOnly}
-            />
-          </div>
-
-          <div className="form-group">
-            <label className="form-label">Onsite Network Administrators Count</label>
-            <input
-              type="number"
-              min={1}
-              className="form-control"
-              value={powerNetwork.networkAdminsCount ?? ((powerNetwork.networkAdmins || []).length || 2)}
-              onChange={(e) => {
-                const num = Math.max(1, Number(e.target.value));
-                handleChange('networkAdminsCount', num);
-              }}
-              disabled={isReadOnly}
-            />
-          </div>
-
-          {/* Repeatable Network Administrator Details (FRD Sec. 10.2) */}
-          <div style={{ gridColumn: '1 / -1', marginTop: 10 }}>
-            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12 }}>
-              <strong style={{ fontSize: '0.9375rem', color: 'var(--text-primary)' }}>
-                On-Site Network Administrators (FRD Sec. 10.2)
-              </strong>
-              {!isReadOnly && (
-                <button
-                  type="button"
-                  className="btn btn-xs btn-secondary"
-                  onClick={() => {
-                    const admins = [...(powerNetwork.networkAdmins || [{ name: '', contact: '', email: '' }])];
-                    admins.push({ name: '', contact: '', email: '' });
-                    handleChange('networkAdmins', admins);
-                    handleChange('networkAdminsCount', admins.length);
-                  }}
-                >
-                  + Add Administrator
-                </button>
-              )}
-            </div>
-
-            <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {(powerNetwork.networkAdmins && powerNetwork.networkAdmins.length > 0
-                ? powerNetwork.networkAdmins
-                : [{ name: '', contact: '', email: '' }]
-              ).map((admin, idx) => (
-                <div
-                  key={idx}
-                  style={{
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr)) 40px',
-                    gap: 12,
-                    alignItems: 'flex-end',
-                    padding: 12,
-                    borderRadius: 'var(--radius-md, 6px)',
-                    background: 'var(--bg-subtle, #f8fafc)',
-                    border: '1px solid var(--border-color, #e2e8f0)',
-                  }}
-                >
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontSize: '0.75rem' }}>
-                      Admin #{idx + 1} Full Name
-                    </label>
-                    <input
-                      type="text"
-                      className="form-control"
-                      value={admin.name || ''}
-                      onChange={(e) => {
-                        const admins = [...(powerNetwork.networkAdmins || [{ name: '', contact: '', email: '' }])];
-                        admins[idx] = { ...admins[idx], name: e.target.value };
-                        handleChange('networkAdmins', admins);
-                      }}
-                      placeholder="e.g. Rahul Sharma"
-                      disabled={isReadOnly}
-                    />
-                  </div>
-
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontSize: '0.75rem' }}>
-                      Contact Mobile (10 Digits)
-                    </label>
-                    <input
-                      type="text"
-                      maxLength={10}
-                      className="form-control"
-                      value={admin.contact || ''}
-                      onChange={(e) => {
-                        const admins = [...(powerNetwork.networkAdmins || [{ name: '', contact: '', email: '' }])];
-                        admins[idx] = { ...admins[idx], contact: e.target.value.replace(/\D/g, '') };
-                        handleChange('networkAdmins', admins);
-                      }}
-                      placeholder="10-digit mobile"
-                      disabled={isReadOnly}
-                    />
-                  </div>
-
-                  <div className="form-group" style={{ margin: 0 }}>
-                    <label className="form-label" style={{ fontSize: '0.75rem' }}>
-                      Email Address
-                    </label>
-                    <input
-                      type="email"
-                      className="form-control"
-                      value={admin.email || ''}
-                      onChange={(e) => {
-                        const admins = [...(powerNetwork.networkAdmins || [{ name: '', contact: '', email: '' }])];
-                        admins[idx] = { ...admins[idx], email: e.target.value };
-                        handleChange('networkAdmins', admins);
-                      }}
-                      placeholder="admin@institution.edu.in"
-                      disabled={isReadOnly}
-                    />
-                  </div>
-
-                  {!isReadOnly && (powerNetwork.networkAdmins || []).length > 1 ? (
-                    <button
-                      type="button"
-                      className="btn btn-xs btn-subtle"
-                      style={{ height: 36, display: 'flex', alignItems: 'center', justifyContent: 'center' }}
-                      onClick={() => {
-                        const admins = (powerNetwork.networkAdmins || []).filter((_, i) => i !== idx);
-                        handleChange('networkAdmins', admins);
-                        handleChange('networkAdminsCount', admins.length);
-                      }}
-                      title="Remove Administrator"
-                    >
-                      ×
-                    </button>
-                  ) : <div />}
-                </div>
-              ))}
-            </div>
-          </div>
-
-          {/* Network Diagram Upload */}
-          <div
-            style={{
-              gridColumn: '1 / -1',
-              padding: 14,
-              borderRadius: 'var(--radius-md, 8px)',
-              background: 'var(--bg-subtle, #f8fafc)',
-              border: '1px solid var(--border-color, #e2e8f0)',
-              display: 'flex',
-              justifyContent: 'space-between',
-              alignItems: 'center',
-              flexWrap: 'wrap',
-              gap: 12,
-            }}
-          >
-            <div>
-              <strong style={{ fontSize: '0.875rem', display: 'flex', alignItems: 'center', gap: 6 }}>
-                <FileText size={16} color="var(--color-primary)" />
-                Network Architecture & Topology Diagram
-              </strong>
-              <span style={{ fontSize: '0.75rem', color: 'var(--text-secondary)' }}>
-                Detailed schematic of switches, VLANs, rack layout, and server room uplinks (PDF/JPG/PNG ≤ 10MB).
-              </span>
-              {getDoc('network_diagram') && (
-                <div style={{ fontSize: '0.75rem', color: 'var(--color-success)', marginTop: 4 }}>
-                  Uploaded: {getDoc('network_diagram').fileName}
-                </div>
-              )}
-            </div>
-            {!isReadOnly && (
-              <label className="btn btn-xs btn-primary" style={{ cursor: 'pointer' }}>
-                <Upload size={12} /> Upload Diagram
-                <input
-                  type="file"
-                  accept=".pdf,application/pdf,.jpg,.jpeg,image/jpeg,.png,image/png"
-                  style={{ display: 'none' }}
-                  onChange={(e) => {
-                    if (e.target.files?.[0]) {
-                      handleFileUpload(e.target.files[0], 'network_diagram', 'Network Architecture Diagram');
-                    }
-                  }}
-                />
-              </label>
-            )}
-          </div>
+          {/* Network Infrastructure Photos (Multiple Upload, Mandatory: Yes) */}
+          <MediaUploadBox
+            label="Network Infrastructure Photos (Multiple Upload)"
+            mandatory
+            multiple
+            assets={getMediaList('NETWORK', 'network_infrastructure_photos')}
+            uploadingKey={uploadingKey}
+            fieldKey="NETWORK:network_infrastructure_photos"
+            disabled={isReadOnly}
+            onUploadFiles={(files) =>
+              handleMediaUpload(files, {
+                entityId: 'NETWORK',
+                fieldKey: 'network_infrastructure_photos',
+                allowMultiple: true,
+              })
+            }
+            onDeleteAsset={onDeleteMedia}
+            onPreviewAsset={handlePreviewMedia}
+          />
         </div>
       </div>
     </div>

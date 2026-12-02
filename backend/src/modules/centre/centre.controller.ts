@@ -43,6 +43,16 @@ export class CentreController {
     }
   }
 
+  static async uploadChunk(req: AuthenticatedRequest, res: Response): Promise<void> {
+    try {
+      const result = await CentreService.saveUploadChunk(req.body);
+      sendSuccess(res, result, 200, { message: 'Chunk stored successfully' });
+    } catch (err: unknown) {
+      const msg = err instanceof Error ? err.message : 'Chunk upload failed';
+      sendError(res, 400, 'CHUNK_UPLOAD_FAILED', msg);
+    }
+  }
+
   static async uploadMediaAsset(req: AuthenticatedRequest, res: Response): Promise<void> {
     try {
       const asset = await CentreService.uploadMediaAsset(
