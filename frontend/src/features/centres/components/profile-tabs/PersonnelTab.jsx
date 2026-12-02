@@ -1,12 +1,11 @@
 import React from 'react';
-import { Send, Eye } from 'lucide-react';
+import { Eye } from 'lucide-react';
 
 export function PersonnelTab({
   owner,
   cs,
   it,
   electrician,
-  handleOpenInvite,
   setPreviewDocUrl,
 }) {
   const personnelList = [
@@ -67,16 +66,6 @@ export function PersonnelTab({
                   {renderAttachment('TCA Letter', p.data.tcaLetterUrl)}
                 </div>
               )}
-
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-primary"
-                onClick={() => handleOpenInvite(p.data)}
-                style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%' }}
-                title="Send 72-Hour Sign-Up Link to this contact (FRD Sec. 4.1)"
-              >
-                <Send size={13} /> Send Sign-Up Link
-              </button>
             </div>
           ) : (
             <div style={{ fontSize: '0.8125rem', color: '#94a3b8', padding: '12px 0' }}>

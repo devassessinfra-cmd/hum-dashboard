@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   X, CheckCircle, AlertTriangle, FileText, Building2,
   Zap, Lock, CreditCard, History, UserCheck, Check,
-  AlertCircle, Send, Edit
+  AlertCircle, Edit
 } from 'lucide-react';
 import { StatusBadge } from '@/components/common';
 import { apiClient } from '@/services/apiClient';
@@ -23,7 +23,6 @@ import {
   AuditorModal,
   DocActionModal,
   BankActionModal,
-  InviteModal,
   DocPreviewModal,
 } from './profile-dialogs';
 
@@ -76,81 +75,11 @@ export default function CentreProfileModal({
   const [bankRemarks, setBankRemarks] = useState('');
   const [bankRejectionReason, setBankRejectionReason] = useState('');
 
-  // Centre User Invitation Modal
-  const [showInviteModal, setShowInviteModal] = useState(false);
-  const [inviteForm, setInviteForm] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    notes: '',
-  });
-  const [inviteResult, setInviteResult] = useState(null);
-  const [inviting, setInviting] = useState(false);
-  const [copiedInviteUrl, setCopiedInviteUrl] = useState(false);
-
   const [previewDocUrl, setPreviewDocUrl] = useState(null);
 
   const showNotification = (message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
-  };
-
-  const handleOpenInvite = (contact) => {
-    setInviteForm({
-      name: contact?.fullName || '',
-      email: contact?.email || '',
-      phone: contact?.contactNumber || '',
-      notes: '',
-    });
-    setInviteResult(null);
-    setCopiedInviteUrl(false);
-    setShowInviteModal(true);
-  };
-
-  const handleSendInvite = async (e) => {
-    e.preventDefault();
-    const cleanMobile = (inviteForm.whatsappNumber || inviteForm.phone || '').replace(/\D/g, '');
-    if (!inviteForm.name.trim() || !inviteForm.email.trim()) {
-      showNotification('Centre Representative Name and Email are required.', 'error');
-      return;
-    }
-    if (!cleanMobile || cleanMobile.length !== 10) {
-      showNotification('Valid 10-digit Centre WhatsApp Mobile Number is required.', 'error');
-      return;
-    }
-    setInviting(true);
-    try {
-      const endpoint = (roleUpper === 'ADMIN' || currentUserRole === 'admin') ? ENDPOINTS.ADMIN.USER_INVITE : ENDPOINTS.CENTRE_PORTAL.INVITE_USER;
-      const res = await apiClient.post(endpoint, {
-        name: inviteForm.name.trim(),
-        email: inviteForm.email.trim().toLowerCase(),
-        phone: cleanMobile,
-        whatsappNumber: cleanMobile,
-        centreId: centre.id,
-        clientId: centre.clientId,
-        role: 'CENTRE',
-        scope: { centres: [centre.id], projects: [], clients: [centre.clientId].filter(Boolean) },
-      });
-      if (res && res.success && res.data) {
-        setInviteResult(res.data);
-        showNotification(`72-Hour Sign-Up Link generated & dispatched to ${inviteForm.email}!`);
-      }
-    } catch (err) {
-      showNotification(err.message || 'Failed to send sign-up link', 'error');
-    } finally {
-      setInviting(false);
-    }
-  };
-
-  const handleCopyLink = () => {
-    if (inviteResult?.registrationUrl) {
-      const url = inviteResult.registrationUrl;
-      const fullUrl = url.startsWith('http') ? url : `${window.location.origin}${url}`;
-      navigator.clipboard.writeText(fullUrl);
-      setCopiedInviteUrl(true);
-      showNotification('Sign-up link copied to clipboard!');
-      setTimeout(() => setCopiedInviteUrl(false), 3000);
-    }
   };
 
   if (!centre) return null;
@@ -434,15 +363,6 @@ export default function CentreProfileModal({
               </button>
             )}
 
-            <button
-              className="btn btn-sm btn-secondary"
-              onClick={() => handleOpenInvite(cs?.fullName ? cs : owner)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-              title="Send 72-Hour Sign-Up Link to Centre Superintendent / Owner (FRD Sec. 4.1)"
-            >
-              <Send size={14} /> Send Sign-Up Link
-            </button>
-
             {isPrivileged && (
               <button
                 className="btn btn-sm btn-secondary"
@@ -560,7 +480,6 @@ export default function CentreProfileModal({
               cs={cs}
               it={it}
               electrician={electrician}
-              handleOpenInvite={handleOpenInvite}
               setPreviewDocUrl={setPreviewDocUrl}
             />
           )}
@@ -690,18 +609,6 @@ export default function CentreProfileModal({
         setRejectionReason={setBankRejectionReason}
         onConfirm={handleBankAction}
         loading={loadingAction}
-      />
-
-      <InviteModal
-        isOpen={showInviteModal}
-        onClose={() => setShowInviteModal(false)}
-        centre={centre}
-        inviteForm={inviteForm}
-        setInviteForm={setInviteForm}
-        inviteResult={inviteResult}
-        inviting={inviting}
-        handleSendInvite={handleSendInvite}
-        handleCopyLink={handleCopyLink}
       />
 
       <DocPreviewModal
