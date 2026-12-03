@@ -678,10 +678,10 @@ model CentreContact {
   motherName             String?
   permanentAddress       String?  @db.Text
   currentAddress         String?  @db.Text
-  photoUrl               String?  @db.Text
-  idProofUrl             String?  @db.Text
-  policeVerificationUrl  String?  @db.Text
-  tcaLetterUrl           String?  @db.Text
+  photoUrl               String?  @db.LongText
+  idProofUrl             String?  @db.LongText
+  policeVerificationUrl  String?  @db.LongText
+  tcaLetterUrl           String?  @db.LongText
   qualification          String?
   experienceYears        Int?
   isCertified            Boolean?

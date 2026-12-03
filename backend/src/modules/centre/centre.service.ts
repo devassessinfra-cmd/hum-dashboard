@@ -40,6 +40,48 @@ function toNullableFloat(val: unknown): number | null {
 }
 
 export class CentreService {
+  private static centreMutationQueues = new Map<string, Promise<unknown>>();
+
+  /**
+   * Serializes mutations for the same centreId within this Node process
+   * to prevent concurrent write conflicts when multiple documents/photos upload together.
+   */
+  private static runSerializedForCentre<T>(centreId: string, task: () => Promise<T>): Promise<T> {
+    const prev = this.centreMutationQueues.get(centreId) || Promise.resolve();
+    const next = prev.catch(() => undefined).then(() => task());
+    const cleanup = next.finally(() => {
+      if (this.centreMutationQueues.get(centreId) === cleanup) {
+        this.centreMutationQueues.delete(centreId);
+      }
+    });
+    this.centreMutationQueues.set(centreId, cleanup);
+    return next;
+  }
+
+  /**
+   * Retries transient MySQL deadlock / write-conflict errors (P2034 / 1213 / 1205).
+   */
+  private static async withDeadlockRetry<T>(fn: () => Promise<T>, maxAttempts = 4): Promise<T> {
+    let attempt = 0;
+    while (true) {
+      try {
+        return await fn();
+      } catch (err: any) {
+        const msg = String(err?.message || '').toLowerCase();
+        const isConflict =
+          err?.code === 'P2034' ||
+          msg.includes('write conflict') ||
+          msg.includes('deadlock');
+        if (isConflict && attempt < maxAttempts - 1) {
+          attempt++;
+          const backoffMs = 80 * attempt + Math.floor(Math.random() * 60);
+          await new Promise((r) => setTimeout(r, backoffMs));
+          continue;
+        }
+        throw err;
+      }
+    }
+  }
   /**
    * Helper: Resolves the Centre for a given User using both Centre.userId, User.centreId,
    * and any assigned centres in user.scope.centres.
@@ -1369,91 +1411,97 @@ export class CentreService {
       }
     }
 
-    const existingDoc = await prisma.centreDocument.findFirst({
-      where: { centreId: centre.id, documentType: payload.documentType },
-    });
-
-    const version = existingDoc ? existingDoc.version + 1 : 1;
-
-    const doc = await prisma.$transaction(
-      async (tx) => {
-        let savedDoc;
-        if (existingDoc) {
-          savedDoc = await tx.centreDocument.update({
-            where: { id: existingDoc.id },
-            data: {
-              fileName: payload.fileName,
-              fileUrl: resolvedFileUrl,
-              fileSize: payload.fileSize || 0,
-              mimeType: payload.mimeType || 'application/pdf',
-              status: 'Pending',
-              rejectionReason: null,
-              remarks: null,
-              version,
-              verifiedAt: null,
-              verifiedBy: null,
-            },
-          });
-        } else {
-          savedDoc = await tx.centreDocument.create({
-            data: {
-              centreId: centre.id,
-              documentType: payload.documentType,
-              documentName: payload.documentName || payload.documentType,
-              fileName: payload.fileName,
-              fileUrl: resolvedFileUrl,
-              fileSize: payload.fileSize || 0,
-              mimeType: payload.mimeType || 'application/pdf',
-              status: 'Pending',
-              version: 1,
-            },
-          });
-        }
-
-        const passedType = payload.centreType || payload.centre_type;
-        if (passedType) {
-          const orgVal = (
-            passedType === 'PARTNERSHIP_FIRM' ? 'Partnership' :
-            passedType === 'PROPRIETORSHIP' ? 'Proprietorship' :
-            passedType === 'TRUST_SOCIETY' ? 'Trust/Society' :
-            passedType
-          );
-          await tx.centre.update({
-            where: { id: centre.id },
-            data: { organizationType: orgVal },
-          });
-        }
-
-        await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'DOCUMENTS', 'IN_PROGRESS');
-        if (
-          payload.documentType === 'cancelled_cheque' ||
-          payload.documentType === 'bank_passbook'
-        ) {
-          await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'BANK_DETAILS', 'IN_PROGRESS');
-        }
-
-        await tx.auditLog.create({
-          data: {
-            userId,
-            userEmail,
-            action: 'DOCUMENT_UPLOADED',
-            entity: 'CentreDocument',
-            entityId: savedDoc.id,
-            details: {
-              centreId: centre.id,
-              documentType: payload.documentType,
-              fileName: payload.fileName,
-              version,
-            },
-          },
+    const doc = await this.runSerializedForCentre(centre.id, () =>
+      this.withDeadlockRetry(async () => {
+        const existingDoc = await prisma.centreDocument.findFirst({
+          where: { centreId: centre.id, documentType: payload.documentType },
         });
 
-        return savedDoc;
-      },
-      {
-        timeout: 30000,
-        maxWait: 15000,
-      }
+        const version = existingDoc ? existingDoc.version + 1 : 1;
+
+        return prisma.$transaction(
+          async (tx) => {
+            let savedDoc;
+            if (existingDoc) {
+              savedDoc = await tx.centreDocument.update({
+                where: { id: existingDoc.id },
+                data: {
+                  fileName: payload.fileName,
+                  fileUrl: resolvedFileUrl,
+                  fileSize: payload.fileSize || 0,
+                  mimeType: payload.mimeType || 'application/pdf',
+                  status: 'Pending',
+                  rejectionReason: null,
+                  remarks: null,
+                  version,
+                  verifiedAt: null,
+                  verifiedBy: null,
+                },
+              });
+            } else {
+              savedDoc = await tx.centreDocument.create({
+                data: {
+                  centreId: centre.id,
+                  documentType: payload.documentType,
+                  documentName: payload.documentName || payload.documentType,
+                  fileName: payload.fileName,
+                  fileUrl: resolvedFileUrl,
+                  fileSize: payload.fileSize || 0,
+                  mimeType: payload.mimeType || 'application/pdf',
+                  status: 'Pending',
+                  version: 1,
+                },
+              });
+            }
+
+            const passedType = payload.centreType || payload.centre_type;
+            if (passedType) {
+              const orgVal = (
+                passedType === 'PARTNERSHIP_FIRM' ? 'Partnership' :
+                passedType === 'PROPRIETORSHIP' ? 'Proprietorship' :
+                passedType === 'TRUST_SOCIETY' ? 'Trust/Society' :
+                passedType
+              );
+              if (orgVal !== centre.organizationType) {
+                await tx.centre.update({
+                  where: { id: centre.id },
+                  data: { organizationType: orgVal },
+                });
+              }
+            }
+
+            await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'DOCUMENTS', 'IN_PROGRESS');
+            if (
+              payload.documentType === 'cancelled_cheque' ||
+              payload.documentType === 'bank_passbook'
+            ) {
+              await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'BANK_DETAILS', 'IN_PROGRESS');
+            }
+
+            await tx.auditLog.create({
+              data: {
+                userId,
+                userEmail,
+                action: 'DOCUMENT_UPLOADED',
+                entity: 'CentreDocument',
+                entityId: savedDoc.id,
+                details: {
+                  centreId: centre.id,
+                  documentType: payload.documentType,
+                  fileName: payload.fileName,
+                  version,
+                },
+              },
+            });
+
+            return savedDoc;
+          },
+          {
+            timeout: 30000,
+            maxWait: 15000,
+          }
+        );
+      })
     );
 
     return doc;

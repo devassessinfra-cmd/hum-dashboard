@@ -54,6 +54,18 @@ export default function MyCentreProfilePage() {
   const [uploadingBankProof, setUploadingBankProof] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
   const toastTimerRef = useRef(null);
+  const docUploadQueueRef = useRef(Promise.resolve());
+
+  // Always scroll to top when switching between the 6 onboarding tabs / steps
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    const scrollContainers = document.querySelectorAll('.main-content, .app-content, .dashboard-content, .page-wrapper');
+    scrollContainers.forEach((el) => {
+      el.scrollTop = 0;
+    });
+  }, [activeTab]);
 
   // ── Submodule 1: Basic Information (Zero pre-filled dummy data) ───────────
   const [basicInfo, setBasicInfo] = useState({
@@ -465,45 +477,52 @@ export default function MyCentreProfilePage() {
     });
   };
 
-  // ── Document Upload ───────────────────────────────────────────────────────
-  const handleUploadDocument = async (docData) => {
+  // ── Document Upload (Serialized queue prevents concurrent MySQL write conflicts) ──
+  const handleUploadDocument = (docData) => {
     setUploadingDocTypes((prev) =>
       prev.includes(docData.documentType) ? prev : [...prev, docData.documentType]
     );
-    try {
-      if (!existingCentre?.id) {
-        await handleSaveDraft({ silent: true });
-      }
 
-      const res = await postWithChunkFallback(ENDPOINTS.CENTRE_PORTAL.UPLOAD_DOC, docData);
-      if (res && res.success) {
-        showNotification(`${docData.documentName} uploaded successfully.`);
-        setDocuments((prev) => {
-          const filtered = prev.filter((d) => d.documentType !== docData.documentType);
-          return [res.data, ...filtered];
-        });
-
-        if (docData.documentType === 'cancelled_cheque') {
-          setBank((prev) => ({
-            ...prev,
-            cancelledChequeUrl: docData.fileUrl,
-            proofFileName: docData.fileName,
-          }));
-        } else if (docData.documentType === 'bank_passbook') {
-          setBank((prev) => ({
-            ...prev,
-            passbookUrl: docData.fileUrl,
-            bankPassbookUrl: docData.fileUrl,
-            passbookFileName: docData.fileName,
-          }));
+    const runUpload = async () => {
+      try {
+        if (!existingCentre?.id) {
+          await handleSaveDraft({ silent: true });
         }
+
+        const res = await postWithChunkFallback(ENDPOINTS.CENTRE_PORTAL.UPLOAD_DOC, docData);
+        if (res && res.success) {
+          showNotification(`${docData.documentName} uploaded successfully.`);
+          setDocuments((prev) => {
+            const filtered = prev.filter((d) => d.documentType !== docData.documentType);
+            return [res.data, ...filtered];
+          });
+
+          if (docData.documentType === 'cancelled_cheque') {
+            setBank((prev) => ({
+              ...prev,
+              cancelledChequeUrl: docData.fileUrl,
+              proofFileName: docData.fileName,
+            }));
+          } else if (docData.documentType === 'bank_passbook') {
+            setBank((prev) => ({
+              ...prev,
+              passbookUrl: docData.fileUrl,
+              bankPassbookUrl: docData.fileUrl,
+              passbookFileName: docData.fileName,
+            }));
+          }
+        }
+      } catch (err) {
+        showNotification(err.message || 'Failed to upload document.', 'error');
+        throw err;
+      } finally {
+        setUploadingDocTypes((prev) => prev.filter((t) => t !== docData.documentType));
       }
-    } catch (err) {
-      showNotification(err.message || 'Failed to upload document.', 'error');
-      throw err;
-    } finally {
-      setUploadingDocTypes((prev) => prev.filter((t) => t !== docData.documentType));
-    }
+    };
+
+    const queued = docUploadQueueRef.current.catch(() => undefined).then(runUpload);
+    docUploadQueueRef.current = queued.catch(() => undefined);
+    return queued;
   };
 
   // ── Media Photo Upload & Delete ───────────────────────────────────────────
