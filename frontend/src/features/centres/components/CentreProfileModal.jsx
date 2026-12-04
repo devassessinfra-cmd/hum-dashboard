@@ -2,7 +2,7 @@ import { useState } from 'react';
 import {
   X, CheckCircle, AlertTriangle, FileText, Building2,
   Zap, Lock, CreditCard, History, UserCheck, Check,
-  AlertCircle, Send, Edit
+  AlertCircle, Edit
 } from 'lucide-react';
 import { StatusBadge } from '@/components/common';
 import { apiClient } from '@/services/apiClient';
@@ -23,7 +23,6 @@ import {
   AuditorModal,
   DocActionModal,
   BankActionModal,
-  InviteModal,
   DocPreviewModal,
 } from './profile-dialogs';
 
@@ -76,81 +75,11 @@ export default function CentreProfileModal({
   const [bankRemarks, setBankRemarks] = useState('');
   const [bankRejectionReason, setBankRejectionReason] = useState('');
 
-  // Centre User Invitation Modal
-  const [showInviteModal, setShowInviteModal] = useState(false);
-  const [inviteForm, setInviteForm] = useState({
-    name: '',
-    email: '',
-    phone: '',
-    notes: '',
-  });
-  const [inviteResult, setInviteResult] = useState(null);
-  const [inviting, setInviting] = useState(false);
-  const [copiedInviteUrl, setCopiedInviteUrl] = useState(false);
-
   const [previewDocUrl, setPreviewDocUrl] = useState(null);
 
   const showNotification = (message, type = 'success') => {
     setToast({ message, type });
     setTimeout(() => setToast(null), 3500);
-  };
-
-  const handleOpenInvite = (contact) => {
-    setInviteForm({
-      name: contact?.fullName || '',
-      email: contact?.email || '',
-      phone: contact?.contactNumber || '',
-      notes: '',
-    });
-    setInviteResult(null);
-    setCopiedInviteUrl(false);
-    setShowInviteModal(true);
-  };
-
-  const handleSendInvite = async (e) => {
-    e.preventDefault();
-    const cleanMobile = (inviteForm.whatsappNumber || inviteForm.phone || '').replace(/\D/g, '');
-    if (!inviteForm.name.trim() || !inviteForm.email.trim()) {
-      showNotification('Centre Representative Name and Email are required.', 'error');
-      return;
-    }
-    if (!cleanMobile || cleanMobile.length !== 10) {
-      showNotification('Valid 10-digit Centre WhatsApp Mobile Number is required.', 'error');
-      return;
-    }
-    setInviting(true);
-    try {
-      const endpoint = (roleUpper === 'ADMIN' || currentUserRole === 'admin') ? ENDPOINTS.ADMIN.USER_INVITE : ENDPOINTS.CENTRE_PORTAL.INVITE_USER;
-      const res = await apiClient.post(endpoint, {
-        name: inviteForm.name.trim(),
-        email: inviteForm.email.trim().toLowerCase(),
-        phone: cleanMobile,
-        whatsappNumber: cleanMobile,
-        centreId: centre.id,
-        clientId: centre.clientId,
-        role: 'CENTRE',
-        scope: { centres: [centre.id], projects: [], clients: [centre.clientId].filter(Boolean) },
-      });
-      if (res && res.success && res.data) {
-        setInviteResult(res.data);
-        showNotification(`72-Hour Sign-Up Link generated & dispatched to ${inviteForm.email}!`);
-      }
-    } catch (err) {
-      showNotification(err.message || 'Failed to send sign-up link', 'error');
-    } finally {
-      setInviting(false);
-    }
-  };
-
-  const handleCopyLink = () => {
-    if (inviteResult?.registrationUrl) {
-      const url = inviteResult.registrationUrl;
-      const fullUrl = url.startsWith('http') ? url : `${window.location.origin}${url}`;
-      navigator.clipboard.writeText(fullUrl);
-      setCopiedInviteUrl(true);
-      showNotification('Sign-up link copied to clipboard!');
-      setTimeout(() => setCopiedInviteUrl(false), 3000);
-    }
   };
 
   if (!centre) return null;
@@ -159,14 +88,30 @@ export default function CentreProfileModal({
   const bank = centre.bankAccount || {};
   const contacts = centre.contacts || [];
   const docs = centre.documents || [];
+  const buildings = centre.buildings || [];
+  const mediaAssets = centre.mediaAssets || [];
   const capacity = centre.capacity || {};
   const history = centre.activityHistory || [];
 
-  // Categorize personnel contacts
-  const owner = contacts.find((c) => c.personType === 'Owner') || {};
-  const cs = contacts.find((c) => c.personType === 'Centre Head / Venue CS' || c.personType === 'TCA') || {};
-  const it = contacts.find((c) => c.personType === 'IT Person') || {};
-  const electrician = contacts.find((c) => c.personType === 'Electrician') || {};
+  // Categorize personnel contacts (supporting all CS / TCA / Superintendent variants)
+  const normRole = (pt) => String(pt || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+  const owner = contacts.find((c) => normRole(c.personType) === 'OWNER') || {};
+  const cs =
+    contacts.find((c) =>
+      [
+        'CENTRECS',
+        'TCA',
+        'TCACS',
+        'CS',
+        'CSTCA',
+        'CENTREHEADVENUECS',
+        'CENTRESUPERINTENDENT',
+        'SUPERINTENDENT',
+      ].includes(normRole(c.personType))
+    ) || {};
+  const it =
+    contacts.find((c) => ['ITPERSON', 'ITLEAD', 'ITADMIN'].includes(normRole(c.personType))) || {};
+  const electrician = contacts.find((c) => normRole(c.personType) === 'ELECTRICIAN') || {};
 
   // Handlers for Admin Operations
   const handleApprove = async () => {
@@ -317,12 +262,14 @@ export default function CentreProfileModal({
         className="modal modal-xl"
         onClick={(e) => e.stopPropagation()}
         style={{
+          width: '100%',
           maxWidth: 1100,
           maxHeight: '92vh',
           display: 'flex',
           flexDirection: 'column',
           overflow: 'hidden',
           padding: 0,
+          background: '#ffffff',
         }}
       >
         {/* Modal Header */}
@@ -416,15 +363,6 @@ export default function CentreProfileModal({
               </button>
             )}
 
-            <button
-              className="btn btn-sm btn-secondary"
-              onClick={() => handleOpenInvite(cs?.fullName ? cs : owner)}
-              style={{ display: 'flex', alignItems: 'center', gap: 6 }}
-              title="Send 72-Hour Sign-Up Link to Centre Superintendent / Owner (FRD Sec. 4.1)"
-            >
-              <Send size={14} /> Send Sign-Up Link
-            </button>
-
             {isPrivileged && (
               <button
                 className="btn btn-sm btn-secondary"
@@ -468,10 +406,14 @@ export default function CentreProfileModal({
         <div
           style={{
             display: 'flex',
+            flexShrink: 0,
+            minWidth: 0,
+            maxWidth: '100%',
             borderBottom: '1px solid var(--border-color, #e2e8f0)',
-            background: 'var(--color-bg-card, #ffffff)',
+            background: '#ffffff',
             padding: '0 24px',
             overflowX: 'auto',
+            overflowY: 'hidden',
             gap: 6,
           }}
         >
@@ -506,7 +448,18 @@ export default function CentreProfileModal({
         </div>
 
         {/* Tab Contents */}
-        <div style={{ flex: 1, overflowY: 'auto', padding: '24px' }}>
+        <div
+          style={{
+            flex: 1,
+            minHeight: 0,
+            minWidth: 0,
+            maxWidth: '100%',
+            overflowY: 'auto',
+            overflowX: 'hidden',
+            padding: '24px',
+            background: '#ffffff',
+          }}
+        >
           {activeTab === 'basic' && (
             <BasicTab
               centre={centre}
@@ -527,7 +480,7 @@ export default function CentreProfileModal({
               cs={cs}
               it={it}
               electrician={electrician}
-              handleOpenInvite={handleOpenInvite}
+              setPreviewDocUrl={setPreviewDocUrl}
             />
           )}
 
@@ -542,15 +495,31 @@ export default function CentreProfileModal({
           )}
 
           {activeTab === 'building' && (
-            <BuildingTab inf={inf} />
+            <BuildingTab
+              inf={inf}
+              buildings={buildings}
+              mediaAssets={mediaAssets}
+              setPreviewDocUrl={setPreviewDocUrl}
+            />
           )}
 
           {activeTab === 'power' && (
-            <PowerTab inf={inf} capacity={capacity} />
+            <PowerTab
+              inf={inf}
+              capacity={capacity}
+              docs={docs}
+              mediaAssets={mediaAssets}
+              setPreviewDocUrl={setPreviewDocUrl}
+            />
           )}
 
           {activeTab === 'safety' && (
-            <SafetyTab inf={inf} />
+            <SafetyTab
+              inf={inf}
+              docs={docs}
+              mediaAssets={mediaAssets}
+              setPreviewDocUrl={setPreviewDocUrl}
+            />
           )}
 
           {activeTab === 'bank' && (
@@ -640,18 +609,6 @@ export default function CentreProfileModal({
         setRejectionReason={setBankRejectionReason}
         onConfirm={handleBankAction}
         loading={loadingAction}
-      />
-
-      <InviteModal
-        isOpen={showInviteModal}
-        onClose={() => setShowInviteModal(false)}
-        centre={centre}
-        inviteForm={inviteForm}
-        setInviteForm={setInviteForm}
-        inviteResult={inviteResult}
-        inviting={inviting}
-        handleSendInvite={handleSendInvite}
-        handleCopyLink={handleCopyLink}
       />
 
       <DocPreviewModal

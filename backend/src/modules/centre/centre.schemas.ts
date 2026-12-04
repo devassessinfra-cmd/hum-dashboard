@@ -160,9 +160,11 @@ export const saveDraftSchema = z
   .passthrough();
 
 export const uploadChunkSchema = z.object({
-  sessionId: z.string().min(1, 'sessionId is required'),
-  chunkIndex: z.coerce.number().int().min(0),
-  totalChunks: z.coerce.number().int().min(1),
+  sessionId: z
+    .string()
+    .regex(/^[a-zA-Z0-9_-]{6,100}$/, 'Invalid upload sessionId format'),
+  chunkIndex: z.coerce.number().int().min(0).max(500),
+  totalChunks: z.coerce.number().int().min(1).max(500),
   data: z.string().min(1, 'chunk data is required'),
 });
 

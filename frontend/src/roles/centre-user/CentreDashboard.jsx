@@ -1,5 +1,5 @@
 import { useState, useEffect, useCallback } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useNavigate, useLocation } from 'react-router-dom';
 import {
   Building2, CheckCircle2, Clock, AlertTriangle, ArrowRight,
   FileText, Loader2, AlertCircle, RefreshCw, ClipboardList,
@@ -13,10 +13,14 @@ import { useAuth } from '@/context/AuthContext';
 
 export default function CentreDashboard() {
   const navigate = useNavigate();
+  const location = useLocation();
   const { user } = useAuth();
   const [centreProfile, setCentreProfile] = useState(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
+  const [submissionBanner, setSubmissionBanner] = useState(
+    () => location.state?.submissionSuccess || null
+  );
 
   const loadProfile = useCallback(async () => {
     setLoading(true);
@@ -103,6 +107,38 @@ export default function CentreDashboard() {
             style={{ background: '#fff', borderColor: '#f87171', color: '#991b1b' }}
           >
             Retry
+          </button>
+        </div>
+      )}
+
+      {/* ── Post-Submit Confirmation Banner ── */}
+      {submissionBanner && (
+        <div
+          role="status"
+          style={{
+            marginBottom: 18,
+            padding: '14px 18px',
+            borderRadius: 10,
+            background: '#ecfdf5',
+            border: '1px solid #86efac',
+            color: '#166534',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600, fontSize: '0.9rem' }}>
+            <CheckCircle2 size={18} color="#16a34a" />
+            <span>{submissionBanner}</span>
+          </div>
+          <button
+            type="button"
+            className="btn btn-ghost btn-sm"
+            onClick={() => setSubmissionBanner(null)}
+            style={{ color: '#166534' }}
+          >
+            Dismiss
           </button>
         </div>
       )}

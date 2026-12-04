@@ -58,7 +58,9 @@ export class NotificationController {
       const { category, title, message, actionUrl, entityId, targetRoles, targetUserIds, centreId } =
         req.body;
 
-      if (Array.isArray(targetUserIds) && targetUserIds.length > 0) {
+      const isCentreCaller = req.user!.role === Role.CENTRE;
+
+      if (!isCentreCaller && Array.isArray(targetUserIds) && targetUserIds.length > 0) {
         await NotificationService.notifyUsers(targetUserIds, {
           category,
           title,
@@ -67,7 +69,7 @@ export class NotificationController {
           entityId,
         });
       }
-      if (centreId) {
+      if (!isCentreCaller && centreId) {
         await NotificationService.notifyCentreUsers({
           centreId,
           category,
@@ -78,15 +80,20 @@ export class NotificationController {
         });
       }
       if (Array.isArray(targetRoles) && targetRoles.length > 0) {
-        await NotificationService.notifyRole({
-          roles: targetRoles as Role[],
-          category,
-          title,
-          message,
-          actionUrl,
-          entityId,
-          excludeUserIds: [req.user!.userId],
-        });
+        const safeRoles = isCentreCaller
+          ? (targetRoles as Role[]).filter((r) => r !== Role.CENTRE)
+          : (targetRoles as Role[]);
+        if (safeRoles.length > 0) {
+          await NotificationService.notifyRole({
+            roles: safeRoles,
+            category,
+            title,
+            message,
+            actionUrl,
+            entityId,
+            excludeUserIds: [req.user!.userId],
+          });
+        }
       }
 
       sendSuccess(res, { dispatched: true }, 201);

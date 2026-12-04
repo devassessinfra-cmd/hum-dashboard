@@ -24,7 +24,11 @@ export function generateRefreshToken(payload: TokenPayload): string {
 }
 
 export function verifyToken(token: string): TokenPayload {
-  return jwt.verify(token, env.JWT_SECRET) as TokenPayload;
+  const decoded = jwt.verify(token, env.JWT_SECRET) as TokenPayload;
+  if (decoded.tokenType && decoded.tokenType !== 'access') {
+    throw new Error('Invalid token type for access operation');
+  }
+  return decoded;
 }
 
 export function verifyRefreshToken(token: string): TokenPayload {

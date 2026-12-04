@@ -20,8 +20,10 @@ import {
 import {
   CENTRE_TYPES,
   CENTRE_DOCUMENTS_MATRIX,
+  SUBMODULE_KEYS,
   normalizeCentreType,
 } from './constants';
+import { evaluateSubmoduleCompleteness } from './completeness';
 
 const isBlank = (val) => val === null || val === undefined || String(val).trim() === '';
 
@@ -66,15 +68,18 @@ function MissingPill({ text = 'Missing' }) {
 }
 
 function SectionCard({
+  id,
   title,
   icon: Icon,
   isExpanded,
   onToggle,
   missingCount = 0,
+  missingItems = [],
   children,
 }) {
   return (
     <div
+      id={id}
       style={{
         border: missingCount > 0 ? '1px solid #fecaca' : '1px solid #e2e8f0',
         borderRadius: 10,
@@ -194,6 +199,7 @@ export function ApplicationPreviewModal({
   onClose,
   onConfirmSubmit,
   submitting = false,
+  submitError = null,
   basicInfo = {},
   personnel = {},
   documents = [],
@@ -292,7 +298,17 @@ export function ApplicationPreviewModal({
     { label: 'Exam Nodes', value: basicInfo.examNodes, required: true },
     { label: 'Venue Status', value: basicInfo.venueStatus },
   ];
-  const basicMissing = basicItems.filter((i) => i.required && isBlank(i.value)).length;
+  const completenessMap = evaluateSubmoduleCompleteness({
+    basicInfo,
+    personnel,
+    documents,
+    infrastructure,
+    buildings,
+    powerNetwork,
+    bank,
+    mediaAssets,
+  });
+  const basicMissing = completenessMap[SUBMODULE_KEYS.BASIC_INFO].missingCount;
 
   const personnelEntries = [
     { role: 'Owner / Proprietor / Trustee', data: personnel.owner || {}, required: true },
@@ -300,11 +316,9 @@ export function ApplicationPreviewModal({
     { role: 'IT Administrator', data: personnel.it || {}, required: true },
     { role: 'Electrician', data: personnel.electrician || {}, required: false },
   ];
-  const personnelMissing = personnelEntries.filter(
-    (p) => p.required && (isBlank(p.data.fullName) || isBlank(p.data.contactNumber))
-  ).length;
+  const personnelMissing = completenessMap[SUBMODULE_KEYS.PERSONNEL].missingCount;
 
-  const docsMissing = docChecklist.filter((d) => d.mandatory && !findDoc(d.key)).length;
+  const docsMissing = completenessMap[SUBMODULE_KEYS.DOCUMENTS].missingCount;
 
   const infraItems = [
     { label: '9.1.4 Suitable for PWD Candidates?', value: formatYesNo(infrastructure.suitablePwd), required: true },
@@ -321,9 +335,7 @@ export function ApplicationPreviewModal({
     { label: 'Emergency Exit Signage Available?', value: formatYesNo(infrastructure.emergencyExitSignage), required: true },
     { label: 'Medical Facility Within Campus?', value: formatYesNo(infrastructure.medicalFacilityNearby), required: true },
   ];
-  const buildingMissing =
-    infraItems.filter((i) => i.required && isBlank(i.value)).length +
-    (buildings.length === 0 ? 1 : 0);
+  const buildingMissing = completenessMap[SUBMODULE_KEYS.BUILDING_INFRA].missingCount;
 
   const powerNetworkItems = [
     { label: 'Electricity Connection Available?', value: formatYesNo(powerNetwork.electricityConnectionAvailable), required: true },
@@ -365,7 +377,7 @@ export function ApplicationPreviewModal({
       required: true,
     },
   ];
-  const powerNetworkMissing = powerNetworkItems.filter((i) => i.required && isBlank(i.value)).length;
+  const powerNetworkMissing = completenessMap[SUBMODULE_KEYS.POWER_NETWORK].missingCount;
 
   const bankItems = [
     { label: 'Account Holder Name', value: bank.accountName, required: true },
@@ -394,10 +406,27 @@ export function ApplicationPreviewModal({
         : null,
     },
   ];
-  const bankMissing = bankItems.filter((i) => i.required && isBlank(i.value)).length;
+  const bankMissing = completenessMap[SUBMODULE_KEYS.BANK_DETAILS].missingCount;
 
   const totalMissingCount =
     basicMissing + personnelMissing + docsMissing + buildingMissing + powerNetworkMissing + bankMissing;
+
+  const missingBreakdown = [
+    { secNum: 1, title: '1. Basic Info', items: completenessMap[SUBMODULE_KEYS.BASIC_INFO].missingItems || [] },
+    { secNum: 2, title: '2. Key Personnel', items: completenessMap[SUBMODULE_KEYS.PERSONNEL].missingItems || [] },
+    { secNum: 3, title: '3. Documents', items: completenessMap[SUBMODULE_KEYS.DOCUMENTS].missingItems || [] },
+    { secNum: 4, title: '4. Building & Labs Infrastructure', items: completenessMap[SUBMODULE_KEYS.BUILDING_INFRA].missingItems || [] },
+    { secNum: 5, title: '5. Power Backup & Network Infrastructure', items: completenessMap[SUBMODULE_KEYS.POWER_NETWORK].missingItems || [] },
+    { secNum: 6, title: '6. Bank & Commercial Details', items: completenessMap[SUBMODULE_KEYS.BANK_DETAILS].missingItems || [] },
+  ].filter((sec) => sec.items.length > 0);
+
+  const jumpToSection = (secNum) => {
+    setExpandedSections((prev) => ({ ...prev, [secNum]: true }));
+    setTimeout(() => {
+      const el = document.getElementById(`preview-section-${secNum}`);
+      el?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    }, 40);
+  };
 
   return (
     <div
@@ -535,8 +564,52 @@ export function ApplicationPreviewModal({
             display: 'block',
           }}
         >
+          {missingBreakdown.length > 0 && (
+            <div
+              role="region"
+              aria-label="Missing required items"
+              style={{
+                marginBottom: 16,
+                padding: '12px 16px',
+                borderRadius: 10,
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#991b1b',
+              }}
+            >
+              <div style={{ fontWeight: 700, fontSize: '0.84rem', marginBottom: 8, display: 'flex', alignItems: 'center', gap: 6 }}>
+                <AlertTriangle size={15} />
+                <span>Missing Required Fields / Mandatory Documents ({totalMissingCount})</span>
+              </div>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
+                {missingBreakdown.map((sec) => (
+                  <div key={sec.secNum} style={{ fontSize: '0.8rem', lineHeight: 1.45 }}>
+                    <button
+                      type="button"
+                      onClick={() => jumpToSection(sec.secNum)}
+                      style={{
+                        background: 'none',
+                        border: 'none',
+                        padding: 0,
+                        color: '#b91c1c',
+                        fontWeight: 700,
+                        textDecoration: 'underline',
+                        cursor: 'pointer',
+                        marginRight: 6,
+                      }}
+                    >
+                      {sec.title}:
+                    </button>
+                    <span>{sec.items.join(', ')}</span>
+                  </div>
+                ))}
+              </div>
+            </div>
+          )}
+
           {/* 1. Basic Info */}
           <SectionCard
+            id="preview-section-1"
             title="1. Basic Info"
             icon={Building2}
             isExpanded={expandedSections[1]}
@@ -548,6 +621,7 @@ export function ApplicationPreviewModal({
 
           {/* 2. Key Personnel */}
           <SectionCard
+            id="preview-section-2"
             title="2. Key Personnel"
             icon={Users}
             isExpanded={expandedSections[2]}
@@ -609,6 +683,7 @@ export function ApplicationPreviewModal({
 
           {/* 3. Documents */}
           <SectionCard
+            id="preview-section-3"
             title={`3. Documents (${entityMeta.label})`}
             icon={FileText}
             isExpanded={expandedSections[3]}
@@ -682,6 +757,7 @@ export function ApplicationPreviewModal({
 
           {/* 4. Building & Labs */}
           <SectionCard
+            id="preview-section-4"
             title="4. Building & Labs Infrastructure"
             icon={Layers}
             isExpanded={expandedSections[4]}
@@ -737,6 +813,7 @@ export function ApplicationPreviewModal({
 
           {/* 5. Power & Network */}
           <SectionCard
+            id="preview-section-5"
             title="5. Power Backup & Network Infrastructure"
             icon={Zap}
             isExpanded={expandedSections[5]}
@@ -748,6 +825,7 @@ export function ApplicationPreviewModal({
 
           {/* 6. Bank Details */}
           <SectionCard
+            id="preview-section-6"
             title="6. Bank & Commercial Details"
             icon={CreditCard}
             isExpanded={expandedSections[6]}
@@ -772,6 +850,26 @@ export function ApplicationPreviewModal({
             flexShrink: 0,
           }}
         >
+          {submitError && (
+            <div
+              role="alert"
+              style={{
+                padding: '10px 14px',
+                borderRadius: 8,
+                background: '#fef2f2',
+                border: '1px solid #fecaca',
+                color: '#b91c1c',
+                fontSize: '0.82rem',
+                fontWeight: 600,
+                display: 'flex',
+                alignItems: 'center',
+                gap: 8,
+              }}
+            >
+              <AlertTriangle size={15} style={{ flexShrink: 0 }} />
+              <span>{submitError}</span>
+            </div>
+          )}
           <label
             style={{
               display: 'flex',

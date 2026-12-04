@@ -375,7 +375,10 @@ describe('Phase 2: Centre Module, 72h Invite, State Machine & Nested Hierarchy A
   it('7. Centre User: Uploads photo media asset with validation, versioning & replace tracking', async () => {
     const sampleJpegBase64 =
       'data:image/jpeg;base64,' +
-      Buffer.from('Fake JPEG Photo Content for Centre Gate').toString('base64');
+      Buffer.concat([
+        Buffer.from([0xff, 0xd8, 0xff, 0xe0]),
+        Buffer.from('Fake JPEG Photo Content for Centre Gate'),
+      ]).toString('base64');
 
     const uploadPayload = {
       entityType: 'CENTRE',

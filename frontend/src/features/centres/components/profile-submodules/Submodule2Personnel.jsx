@@ -392,7 +392,7 @@ export function Submodule2Personnel({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               {owner.photoUrl ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
                   <img
                     src={owner.photoUrl}
                     alt="Owner Passport Photo"
@@ -451,7 +451,7 @@ export function Submodule2Personnel({
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
               {owner.idProofUrl ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
@@ -524,7 +524,7 @@ export function Submodule2Personnel({
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
               {owner.policeVerificationUrl ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
@@ -758,7 +758,7 @@ export function Submodule2Personnel({
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
               {cs.idProofUrl ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
@@ -833,7 +833,7 @@ export function Submodule2Personnel({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               {cs.photoUrl ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
                   <img
                     src={cs.photoUrl}
                     alt="TCA Passport Photo"
@@ -892,7 +892,7 @@ export function Submodule2Personnel({
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
               {cs.policeVerificationUrl ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
@@ -965,7 +965,7 @@ export function Submodule2Personnel({
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
               {cs.tcaLetterUrl || cs.tcaAuthorizationLetterUrl ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
@@ -1199,7 +1199,7 @@ export function Submodule2Personnel({
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
               {it.idProofUrl ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
@@ -1274,7 +1274,7 @@ export function Submodule2Personnel({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
               {it.photoUrl ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
                   <img
                     src={it.photoUrl}
                     alt="IT Person Passport Photo"
@@ -1333,7 +1333,7 @@ export function Submodule2Personnel({
               </span>
             </div>
 
-            <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
               {it.policeVerificationUrl ? (
                 <div style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.8125rem', color: 'var(--color-primary)' }}>
                   <FileText size={16} />
@@ -1489,7 +1489,7 @@ export function Submodule2Personnel({
 
             <div style={{ display: 'flex', alignItems: 'center', gap: 12, minHeight: 40 }}>
               {electrician.photoUrl ? (
-                <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', minWidth: 0, maxWidth: '100%' }}>
                   <img
                     src={electrician.photoUrl}
                     alt="Electrician Passport Photo"

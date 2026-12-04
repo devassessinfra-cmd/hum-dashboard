@@ -1,6 +1,6 @@
 import { prisma } from '../../config/database.js';
 import { Prisma, Role } from '@prisma/client';
-import { StorageService } from '../../services/storage.service.js';
+import { StorageService, hasValidMagicBytes } from '../../services/storage.service.js';
 import { NotificationService } from '../notifications/notification.service.js';
 import { ReviewSubmoduleInput, UploadMediaAssetInput } from './centre.schemas.js';
 
@@ -40,6 +40,48 @@ function toNullableFloat(val: unknown): number | null {
 }
 
 export class CentreService {
+  private static centreMutationQueues = new Map<string, Promise<unknown>>();
+
+  /**
+   * Serializes mutations for the same centreId within this Node process
+   * to prevent concurrent write conflicts when multiple documents/photos upload together.
+   */
+  private static runSerializedForCentre<T>(centreId: string, task: () => Promise<T>): Promise<T> {
+    const prev = this.centreMutationQueues.get(centreId) || Promise.resolve();
+    const next = prev.catch(() => undefined).then(() => task());
+    const cleanup = next.finally(() => {
+      if (this.centreMutationQueues.get(centreId) === cleanup) {
+        this.centreMutationQueues.delete(centreId);
+      }
+    });
+    this.centreMutationQueues.set(centreId, cleanup);
+    return next;
+  }
+
+  /**
+   * Retries transient MySQL deadlock / write-conflict errors (P2034 / 1213 / 1205).
+   */
+  private static async withDeadlockRetry<T>(fn: () => Promise<T>, maxAttempts = 4): Promise<T> {
+    let attempt = 0;
+    while (true) {
+      try {
+        return await fn();
+      } catch (err: any) {
+        const msg = String(err?.message || '').toLowerCase();
+        const isConflict =
+          err?.code === 'P2034' ||
+          msg.includes('write conflict') ||
+          msg.includes('deadlock');
+        if (isConflict && attempt < maxAttempts - 1) {
+          attempt++;
+          const backoffMs = 80 * attempt + Math.floor(Math.random() * 60);
+          await new Promise((r) => setTimeout(r, backoffMs));
+          continue;
+        }
+        throw err;
+      }
+    }
+  }
   /**
    * Helper: Resolves the Centre for a given User using both Centre.userId, User.centreId,
    * and any assigned centres in user.scope.centres.
@@ -246,15 +288,19 @@ export class CentreService {
     ]);
 
     // Mask contacts Aadhaar and resolve contact documents/photos
+    const normPersonType = (pt?: string | null) =>
+      String(pt || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+
     const maskedContacts = contacts.map((c) => {
+      const nt = normPersonType(c.personType);
       const roleKey =
-        c.personType === 'Owner' || c.personType === 'OWNER'
+        nt === 'OWNER'
           ? 'owner'
-          : c.personType === 'Centre CS' || c.personType === 'TCA' || c.personType === 'TCA_CS'
+          : ['CENTRECS', 'TCA', 'TCACS', 'CS', 'CSTCA', 'CENTREHEADVENUECS', 'CENTRESUPERINTENDENT', 'SUPERINTENDENT'].includes(nt)
           ? 'cs'
-          : c.personType === 'IT Person' || c.personType === 'IT_PERSON'
+          : ['ITPERSON', 'ITLEAD', 'ITADMIN'].includes(nt)
           ? 'it'
-          : c.personType === 'Electrician' || c.personType === 'ELECTRICIAN'
+          : nt === 'ELECTRICIAN'
           ? 'electrician'
           : null;
 
@@ -497,6 +543,19 @@ export class CentreService {
 
         // 3. Key Personnel (Owner, TCA_CS, IT_PERSON, Electrician)
         if (data.contacts && Array.isArray(data.contacts)) {
+          const csAliases = ['Centre CS', 'TCA', 'TCA_CS', 'CS', 'CS / TCA', 'Centre Head / Venue CS', 'CENTRE_SUPERINTENDENT', 'SUPERINTENDENT'];
+          const ownerAliases = ['Owner', 'OWNER'];
+          const itAliases = ['IT Person', 'IT_PERSON', 'IT Lead', 'IT Admin'];
+          const elecAliases = ['Electrician', 'ELECTRICIAN'];
+          const resolveAliasList = (pt: string) => {
+            const norm = String(pt || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+            if (norm === 'OWNER') return ownerAliases;
+            if (['CENTRECS', 'TCA', 'TCACS', 'CS', 'CSTCA', 'CENTREHEADVENUECS', 'CENTRESUPERINTENDENT', 'SUPERINTENDENT'].includes(norm)) return csAliases;
+            if (['ITPERSON', 'ITLEAD', 'ITADMIN'].includes(norm)) return itAliases;
+            if (norm === 'ELECTRICIAN') return elecAliases;
+            return [pt];
+          };
+
           for (const c of data.contacts) {
             if (!c.personType) continue;
             const hasAnyValue = Boolean(
@@ -506,7 +565,7 @@ export class CentreService {
               (c.aadhaarNumber && String(c.aadhaarNumber).trim())
             );
             const existingContact = await tx.centreContact.findFirst({
-              where: { centreId, personType: c.personType },
+              where: { centreId, personType: { in: resolveAliasList(c.personType) } },
             });
 
             if (!existingContact && !hasAnyValue) {
@@ -1247,21 +1306,25 @@ export class CentreService {
   /**
    * Stores a single upload chunk in MySQL for Vercel-safe (>4.5MB) uploads
    */
-  static async saveUploadChunk(payload: {
-    sessionId: string;
-    chunkIndex: number;
-    totalChunks: number;
-    data: string;
-  }) {
+  static async saveUploadChunk(
+    userId: string,
+    payload: {
+      sessionId: string;
+      chunkIndex: number;
+      totalChunks: number;
+      data: string;
+    }
+  ) {
+    const scopedSessionId = `${userId}:${payload.sessionId}`;
     await prisma.centreUploadChunk.upsert({
       where: {
         sessionId_chunkIndex: {
-          sessionId: payload.sessionId,
+          sessionId: scopedSessionId,
           chunkIndex: payload.chunkIndex,
         },
       },
       create: {
-        sessionId: payload.sessionId,
+        sessionId: scopedSessionId,
         chunkIndex: payload.chunkIndex,
         data: payload.data,
       },
@@ -1278,18 +1341,19 @@ export class CentreService {
   }
 
   /**
-   * Assembles ordered chunks from MySQL and cleans up temporary chunk rows
+   * Assembles ordered chunks from MySQL (scoped to caller userId) and cleans up temporary chunk rows
    */
-  static async assembleUploadChunks(sessionId: string): Promise<string> {
+  static async assembleUploadChunks(userId: string, sessionId: string): Promise<string> {
+    const scopedSessionId = `${userId}:${sessionId}`;
     const chunks = await prisma.centreUploadChunk.findMany({
-      where: { sessionId },
+      where: { sessionId: scopedSessionId },
       orderBy: { chunkIndex: 'asc' },
     });
     if (!chunks || chunks.length === 0) {
       throw new Error('Upload session chunks not found or expired. Please retry upload.');
     }
     const assembled = chunks.map((c) => c.data).join('');
-    await prisma.centreUploadChunk.deleteMany({ where: { sessionId } });
+    await prisma.centreUploadChunk.deleteMany({ where: { sessionId: scopedSessionId } });
     return assembled;
   }
 
@@ -1317,7 +1381,7 @@ export class CentreService {
     }
 
     const resolvedFileUrl = payload.uploadSessionId
-      ? await this.assembleUploadChunks(payload.uploadSessionId)
+      ? await this.assembleUploadChunks(userId, payload.uploadSessionId)
       : payload.fileUrl || '';
 
     if (!resolvedFileUrl) {
@@ -1330,95 +1394,114 @@ export class CentreService {
     }
 
     const allowedMime = ['application/pdf', 'image/jpeg', 'image/png', 'image/jpg'];
+    const declaredMime = payload.mimeType || 'application/pdf';
     if (payload.mimeType && !allowedMime.includes(payload.mimeType)) {
       throw new Error('Unsupported file format. Please upload PDF.');
     }
 
-    const existingDoc = await prisma.centreDocument.findFirst({
-      where: { centreId: centre.id, documentType: payload.documentType },
-    });
+    if (resolvedFileUrl.startsWith('data:')) {
+      const commaIdx = resolvedFileUrl.indexOf(',');
+      const base64Body = commaIdx >= 0 ? resolvedFileUrl.slice(commaIdx + 1) : '';
+      const decodedBuf = Buffer.from(base64Body, 'base64');
+      if (decodedBuf.length > maxSize) {
+        throw new Error('File size exceeds the 10 MB limit.');
+      }
+      if (!hasValidMagicBytes(decodedBuf, declaredMime)) {
+        throw new Error('File content does not match the declared file format.');
+      }
+    }
 
-    const version = existingDoc ? existingDoc.version + 1 : 1;
-
-    const doc = await prisma.$transaction(
-      async (tx) => {
-        let savedDoc;
-        if (existingDoc) {
-          savedDoc = await tx.centreDocument.update({
-            where: { id: existingDoc.id },
-            data: {
-              fileName: payload.fileName,
-              fileUrl: resolvedFileUrl,
-              fileSize: payload.fileSize || 0,
-              mimeType: payload.mimeType || 'application/pdf',
-              status: 'Pending',
-              rejectionReason: null,
-              remarks: null,
-              version,
-              verifiedAt: null,
-              verifiedBy: null,
-            },
-          });
-        } else {
-          savedDoc = await tx.centreDocument.create({
-            data: {
-              centreId: centre.id,
-              documentType: payload.documentType,
-              documentName: payload.documentName || payload.documentType,
-              fileName: payload.fileName,
-              fileUrl: resolvedFileUrl,
-              fileSize: payload.fileSize || 0,
-              mimeType: payload.mimeType || 'application/pdf',
-              status: 'Pending',
-              version: 1,
-            },
-          });
-        }
-
-        const passedType = payload.centreType || payload.centre_type;
-        if (passedType) {
-          const orgVal = (
-            passedType === 'PARTNERSHIP_FIRM' ? 'Partnership' :
-            passedType === 'PROPRIETORSHIP' ? 'Proprietorship' :
-            passedType === 'TRUST_SOCIETY' ? 'Trust/Society' :
-            passedType
-          );
-          await tx.centre.update({
-            where: { id: centre.id },
-            data: { organizationType: orgVal },
-          });
-        }
-
-        await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'DOCUMENTS', 'IN_PROGRESS');
-        if (
-          payload.documentType === 'cancelled_cheque' ||
-          payload.documentType === 'bank_passbook'
-        ) {
-          await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'BANK_DETAILS', 'IN_PROGRESS');
-        }
-
-        await tx.auditLog.create({
-          data: {
-            userId,
-            userEmail,
-            action: 'DOCUMENT_UPLOADED',
-            entity: 'CentreDocument',
-            entityId: savedDoc.id,
-            details: {
-              centreId: centre.id,
-              documentType: payload.documentType,
-              fileName: payload.fileName,
-              version,
-            },
-          },
+    const doc = await this.runSerializedForCentre(centre.id, () =>
+      this.withDeadlockRetry(async () => {
+        const existingDoc = await prisma.centreDocument.findFirst({
+          where: { centreId: centre.id, documentType: payload.documentType },
         });
 
-        return savedDoc;
-      },
-      {
-        timeout: 30000,
-        maxWait: 15000,
-      }
+        const version = existingDoc ? existingDoc.version + 1 : 1;
+
+        return prisma.$transaction(
+          async (tx) => {
+            let savedDoc;
+            if (existingDoc) {
+              savedDoc = await tx.centreDocument.update({
+                where: { id: existingDoc.id },
+                data: {
+                  fileName: payload.fileName,
+                  fileUrl: resolvedFileUrl,
+                  fileSize: payload.fileSize || 0,
+                  mimeType: payload.mimeType || 'application/pdf',
+                  status: 'Pending',
+                  rejectionReason: null,
+                  remarks: null,
+                  version,
+                  verifiedAt: null,
+                  verifiedBy: null,
+                },
+              });
+            } else {
+              savedDoc = await tx.centreDocument.create({
+                data: {
+                  centreId: centre.id,
+                  documentType: payload.documentType,
+                  documentName: payload.documentName || payload.documentType,
+                  fileName: payload.fileName,
+                  fileUrl: resolvedFileUrl,
+                  fileSize: payload.fileSize || 0,
+                  mimeType: payload.mimeType || 'application/pdf',
+                  status: 'Pending',
+                  version: 1,
+                },
+              });
+            }
+
+            const passedType = payload.centreType || payload.centre_type;
+            if (passedType) {
+              const orgVal = (
+                passedType === 'PARTNERSHIP_FIRM' ? 'Partnership' :
+                passedType === 'PROPRIETORSHIP' ? 'Proprietorship' :
+                passedType === 'TRUST_SOCIETY' ? 'Trust/Society' :
+                passedType
+              );
+              if (orgVal !== centre.organizationType) {
+                await tx.centre.update({
+                  where: { id: centre.id },
+                  data: { organizationType: orgVal },
+                });
+              }
+            }
+
+            await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'DOCUMENTS', 'IN_PROGRESS');
+            if (
+              payload.documentType === 'cancelled_cheque' ||
+              payload.documentType === 'bank_passbook'
+            ) {
+              await CentreService.upsertDraftSubmoduleStatus(tx, centre.id, 'BANK_DETAILS', 'IN_PROGRESS');
+            }
+
+            await tx.auditLog.create({
+              data: {
+                userId,
+                userEmail,
+                action: 'DOCUMENT_UPLOADED',
+                entity: 'CentreDocument',
+                entityId: savedDoc.id,
+                details: {
+                  centreId: centre.id,
+                  documentType: payload.documentType,
+                  fileName: payload.fileName,
+                  version,
+                },
+              },
+            });
+
+            return savedDoc;
+          },
+          {
+            timeout: 30000,
+            maxWait: 15000,
+          }
+        );
+      })
     );
 
     return doc;
@@ -1449,7 +1532,7 @@ export class CentreService {
     const resolvedCentreId: string = centreId;
 
     const rawFileUrl = payload.uploadSessionId
-      ? await this.assembleUploadChunks(payload.uploadSessionId)
+      ? await this.assembleUploadChunks(userId, payload.uploadSessionId)
       : payload.fileUrl || '';
 
     if (!rawFileUrl) {
@@ -1653,7 +1736,17 @@ export class CentreService {
 
     let downloadUrl = asset.fileUrl;
     if (asset.storageKey) {
-      downloadUrl = await StorageService.getSignedUrl(asset.storageKey);
+      if (asset.storageProvider === 'local') {
+        const dataUrl = await StorageService.readLocalFileDataUrl(
+          asset.storageKey,
+          asset.mimeType || 'application/octet-stream'
+        );
+        if (dataUrl) {
+          downloadUrl = dataUrl;
+        }
+      } else {
+        downloadUrl = await StorageService.getSignedUrl(asset.storageKey);
+      }
     }
 
     return {
@@ -1945,7 +2038,11 @@ export class CentreService {
     if (!fullCentre.capacity || fullCentre.capacity.examNodes <= 0) {
       throw new Error('Step 1: Declared Total Nodes (capacity) is required.');
     }
-    if (fullCentre.previousExamConducted && !fullCentre.previousEduExam?.trim()) {
+    if (
+      fullCentre.previousExamConducted &&
+      !fullCentre.previousEduExam?.trim() &&
+      !(fullCentre as any).previousExamName?.trim()
+    ) {
       throw new Error('Step 1: Previous Examination details are required when Previous Exam Conducted is Yes.');
     }
 

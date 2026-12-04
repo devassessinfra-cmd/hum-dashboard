@@ -99,7 +99,12 @@ function MediaUploadBox({
   onDeleteAsset,
   onPreviewAsset,
 }) {
-  const isUploading = uploadingKey === fieldKey;
+  const isUploading = Boolean(
+    Array.isArray(uploadingKey)
+      ? uploadingKey.some((k) => k === fieldKey || String(k).endsWith(`:${fieldKey}`))
+      : uploadingKey &&
+          (uploadingKey === fieldKey || String(uploadingKey).endsWith(`:${fieldKey}`))
+  );
 
   return (
     <div
@@ -108,6 +113,10 @@ function MediaUploadBox({
         borderRadius: 8,
         border: '1px dashed var(--color-border, #cbd5e1)',
         background: '#f8fafc',
+        minWidth: 0,
+        maxWidth: '100%',
+        overflow: 'hidden',
+        boxSizing: 'border-box',
       }}
     >
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
@@ -147,7 +156,7 @@ function MediaUploadBox({
       </div>
 
       {assets.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8 }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, marginTop: 8, minWidth: 0, maxWidth: '100%' }}>
           {assets.map((asset) => (
             <div
               key={asset.id}
@@ -160,10 +169,13 @@ function MediaUploadBox({
                 background: '#ffffff',
                 border: '1px solid #e2e8f0',
                 fontSize: '0.72rem',
+                maxWidth: '100%',
+                minWidth: 0,
+                boxSizing: 'border-box',
               }}
             >
-              <CheckCircle2 size={12} color="#16a34a" />
-              <span style={{ maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
+              <CheckCircle2 size={12} color="#16a34a" style={{ flexShrink: 0 }} />
+              <span style={{ flex: '1 1 auto', minWidth: 0, maxWidth: 160, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>
                 {asset.fileName}
               </span>
               {asset.finalSizeBytes ? (

@@ -1,12 +1,12 @@
 import React from 'react';
-import { Send } from 'lucide-react';
+import { Eye } from 'lucide-react';
 
 export function PersonnelTab({
   owner,
   cs,
   it,
   electrician,
-  handleOpenInvite,
+  setPreviewDocUrl,
 }) {
   const personnelList = [
     { title: 'Centre Owner / Authorized Head', data: owner, roleBadge: 'Owner' },
@@ -14,6 +14,20 @@ export function PersonnelTab({
     { title: 'Centre IT Person / Technical Lead', data: it, roleBadge: 'IT Lead' },
     { title: 'Dedicated Electrician', data: electrician, roleBadge: 'Electrician' },
   ];
+
+  const renderAttachment = (label, url) => {
+    if (!url || !setPreviewDocUrl) return null;
+    return (
+      <button
+        type="button"
+        className="btn btn-xs btn-secondary"
+        onClick={() => setPreviewDocUrl({ fileUrl: url, title: label, fileName: label })}
+        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+      >
+        <Eye size={12} /> {label}
+      </button>
+    );
+  };
 
   return (
     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(260px, 1fr))', gap: 16 }}>
@@ -25,10 +39,11 @@ export function PersonnelTab({
               {p.roleBadge}
             </span>
           </div>
-          {p.data?.fullName ? (
+          {p.data?.fullName || p.data?.contactNumber || p.data?.email ? (
             <div style={{ display: 'flex', flexDirection: 'column', gap: 8, fontSize: '0.875rem' }}>
-              <div><span style={{ color: '#64748b' }}>Name:</span> <strong>{p.data.fullName}</strong></div>
-              <div><span style={{ color: '#64748b' }}>Mobile:</span> {p.data.contactNumber}</div>
+              <div><span style={{ color: '#64748b' }}>Name:</span> <strong>{p.data.fullName || '—'}</strong></div>
+              {p.data.designation && <div><span style={{ color: '#64748b' }}>Designation:</span> {p.data.designation}</div>}
+              <div><span style={{ color: '#64748b' }}>Mobile:</span> {p.data.contactNumber || '—'}</div>
               {p.data.email && <div><span style={{ color: '#64748b' }}>Email:</span> {p.data.email}</div>}
               {p.data.aadhaarNumber && (
                 <div>
@@ -39,16 +54,18 @@ export function PersonnelTab({
                 </div>
               )}
               {p.data.fatherName && <div><span style={{ color: '#64748b' }}>Father's Name:</span> {p.data.fatherName}</div>}
-              {p.data.permanentAddress && <div><span style={{ color: '#64748b' }}>Address:</span> {p.data.permanentAddress}</div>}
-              <button
-                type="button"
-                className="btn btn-sm btn-outline-primary"
-                onClick={() => handleOpenInvite(p.data)}
-                style={{ marginTop: 8, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, width: '100%' }}
-                title="Send 72-Hour Sign-Up Link to this contact (FRD Sec. 4.1)"
-              >
-                <Send size={13} /> Send Sign-Up Link
-              </button>
+              {p.data.motherName && <div><span style={{ color: '#64748b' }}>Mother's Name:</span> {p.data.motherName}</div>}
+              {p.data.permanentAddress && <div><span style={{ color: '#64748b' }}>Permanent Address:</span> {p.data.permanentAddress}</div>}
+              {p.data.currentAddress && <div><span style={{ color: '#64748b' }}>Current Address:</span> {p.data.currentAddress}</div>}
+
+              {(p.data.photoUrl || p.data.idProofUrl || p.data.policeVerificationUrl || p.data.tcaLetterUrl) && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                  {renderAttachment('Photo', p.data.photoUrl)}
+                  {renderAttachment('ID Proof', p.data.idProofUrl)}
+                  {renderAttachment('Police Verification', p.data.policeVerificationUrl)}
+                  {renderAttachment('TCA Letter', p.data.tcaLetterUrl)}
+                </div>
+              )}
             </div>
           ) : (
             <div style={{ fontSize: '0.8125rem', color: '#94a3b8', padding: '12px 0' }}>

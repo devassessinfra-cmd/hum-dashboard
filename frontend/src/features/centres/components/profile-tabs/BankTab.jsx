@@ -21,7 +21,7 @@ export function BankTab({
         </div>
         {bank.accountNumber && (
           <div style={{ display: 'flex', gap: 8 }}>
-            {bank.status !== 'Verified' && (
+            {(bank.verificationStatus || bank.status) !== 'Verified' && (
               <button
                 className="btn btn-sm btn-primary"
                 onClick={() => {
@@ -35,7 +35,7 @@ export function BankTab({
               </button>
             )}
 
-            {bank.status !== 'Rejected' && (
+            {(bank.verificationStatus || bank.status) !== 'Rejected' && (
               <button
                 className="btn btn-sm btn-secondary"
                 onClick={() => {
@@ -70,18 +70,23 @@ export function BankTab({
                   padding: '3px 10px',
                   borderRadius: 20,
                   fontWeight: 600,
-                  background: bank.status === 'Verified' ? '#dcfce7' : bank.status === 'Rejected' ? '#fee2e2' : '#fef3c7',
-                  color: bank.status === 'Verified' ? '#166534' : bank.status === 'Rejected' ? '#991b1b' : '#92400e',
+                  background: (bank.verificationStatus || bank.status) === 'Verified' ? '#dcfce7' : (bank.verificationStatus || bank.status) === 'Rejected' ? '#fee2e2' : '#fef3c7',
+                  color: (bank.verificationStatus || bank.status) === 'Verified' ? '#166534' : (bank.verificationStatus || bank.status) === 'Rejected' ? '#991b1b' : '#92400e',
                 }}
               >
-                {bank.status}
+                {bank.verificationStatus || bank.status || 'Pending'}
               </span>
             </div>
 
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               <div>
                 <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Beneficiary / Account Name</div>
-                <div style={{ fontWeight: 600, fontSize: '0.9375rem', marginTop: 2 }}>{bank.accountHolderName}</div>
+                <div style={{ fontWeight: 600, fontSize: '0.9375rem', marginTop: 2 }}>{bank.accountName || bank.accountHolderName || '—'}</div>
+              </div>
+
+              <div>
+                <div style={{ fontSize: '0.75rem', color: '#64748b' }}>Branch Name</div>
+                <div style={{ fontWeight: 600, fontSize: '0.9rem', marginTop: 2 }}>{bank.branchName || '—'}</div>
               </div>
 
               <div>
@@ -142,7 +147,7 @@ export function BankTab({
                   </div>
                   <button
                     className="btn btn-xs btn-secondary"
-                    onClick={() => setPreviewDocUrl(bank.cancelledChequeUrl)}
+                    onClick={() => setPreviewDocUrl({ fileUrl: bank.cancelledChequeUrl, title: 'Cancelled Cheque Copy', fileName: bank.proofFileName || 'cancelled_cheque' })}
                   >
                     <Eye size={12} /> View
                   </button>
@@ -160,7 +165,7 @@ export function BankTab({
                   </div>
                   <button
                     className="btn btn-xs btn-secondary"
-                    onClick={() => setPreviewDocUrl(bank.passbookUrl)}
+                    onClick={() => setPreviewDocUrl({ fileUrl: bank.passbookUrl, title: 'Bank Passbook (Front Page)', fileName: 'bank_passbook' })}
                   >
                     <Eye size={12} /> View
                   </button>

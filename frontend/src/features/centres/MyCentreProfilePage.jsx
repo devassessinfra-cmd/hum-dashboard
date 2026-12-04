@@ -1,4 +1,6 @@
-import React, { useState, useEffect, useCallback } from 'react';
+import React, { useState, useEffect, useCallback, useRef } from 'react';
+import { useNavigate } from 'react-router-dom';
+import { ROUTES } from '@/constants/routes';
 import {
   Building2, Users, FileText, LayoutGrid, Zap, CreditCard,
   CheckCircle2, AlertCircle, AlertTriangle, ArrowLeft, ArrowRight,
@@ -18,6 +20,7 @@ import {
   ApplicationPreviewModal,
   SUBMODULE_KEYS,
   normalizeCentreType,
+  evaluateSubmoduleCompleteness,
 } from './components/profile-submodules';
 
 const SUBMODULE_CONFIG = [
@@ -30,6 +33,7 @@ const SUBMODULE_CONFIG = [
 ];
 
 export default function MyCentreProfilePage() {
+  const navigate = useNavigate();
   const [activeTab, setActiveTab] = useState(1);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
@@ -43,10 +47,25 @@ export default function MyCentreProfilePage() {
 
   // Modals
   const [showSubmitModal, setShowSubmitModal] = useState(false);
+  const [submitError, setSubmitError] = useState(null);
+  const [submissionSuccessBanner, setSubmissionSuccessBanner] = useState(null);
   const [previewDoc, setPreviewDoc] = useState(null);
-  const [uploadingDocType, setUploadingDocType] = useState(null);
+  const [uploadingDocTypes, setUploadingDocTypes] = useState([]);
   const [uploadingBankProof, setUploadingBankProof] = useState(false);
   const [validationErrors, setValidationErrors] = useState({});
+  const toastTimerRef = useRef(null);
+  const docUploadQueueRef = useRef(Promise.resolve());
+
+  // Always scroll to top when switching between the 6 onboarding tabs / steps
+  useEffect(() => {
+    window.scrollTo({ top: 0, behavior: 'auto' });
+    document.documentElement.scrollTop = 0;
+    document.body.scrollTop = 0;
+    const scrollContainers = document.querySelectorAll('.main-content, .app-content, .dashboard-content, .page-wrapper');
+    scrollContainers.forEach((el) => {
+      el.scrollTop = 0;
+    });
+  }, [activeTab]);
 
   // ── Submodule 1: Basic Information (Zero pre-filled dummy data) ───────────
   const [basicInfo, setBasicInfo] = useState({
@@ -117,14 +136,22 @@ export default function MyCentreProfilePage() {
     proofFileName: '',
   });
 
-  const showNotification = (message, type = 'success') => {
+  const showNotification = (message, type = 'success', durationMs = 4500) => {
+    if (toastTimerRef.current) {
+      clearTimeout(toastTimerRef.current);
+    }
     setToast({ message, type });
-    setTimeout(() => setToast(null), 4000);
+    toastTimerRef.current = setTimeout(() => {
+      setToast(null);
+      toastTimerRef.current = null;
+    }, durationMs);
   };
 
   // ── Load Centre Profile from Server ─────────────────────────────────────────
-  const loadProfile = useCallback(async () => {
-    setLoading(true);
+  const loadProfile = useCallback(async ({ silent = false } = {}) => {
+    if (!silent) {
+      setLoading(true);
+    }
     setError(null);
     try {
       const res = await apiClient.get(ENDPOINTS.CENTRE_PORTAL.MY_CENTRE);
@@ -214,10 +241,17 @@ export default function MyCentreProfilePage() {
 
         // 2. Personnel
         if (c.contacts && Array.isArray(c.contacts)) {
-          const ownerContact = c.contacts.find((x) => x.personType === 'Owner') || {};
-          const csContact = c.contacts.find((x) => x.personType === 'Centre CS' || x.personType === 'TCA') || {};
-          const itContact = c.contacts.find((x) => x.personType === 'IT Person') || {};
-          const elecContact = c.contacts.find((x) => x.personType === 'Electrician') || {};
+          const normType = (pt) => String(pt || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+          const ownerContact = c.contacts.find((x) => normType(x.personType) === 'OWNER') || {};
+          const csContact =
+            c.contacts.find((x) =>
+              ['CENTRECS', 'TCA', 'TCACS', 'CS', 'CSTCA', 'CENTREHEADVENUECS', 'CENTRESUPERINTENDENT', 'SUPERINTENDENT'].includes(
+                normType(x.personType)
+              )
+            ) || {};
+          const itContact =
+            c.contacts.find((x) => ['ITPERSON', 'ITLEAD', 'ITADMIN'].includes(normType(x.personType))) || {};
+          const elecContact = c.contacts.find((x) => normType(x.personType) === 'ELECTRICIAN') || {};
 
           setPersonnel({
             owner: { ...ownerContact },
@@ -232,10 +266,38 @@ export default function MyCentreProfilePage() {
           setDocuments(c.documents);
         }
 
-        // 4. Infrastructure & Buildings
+        // 4 & 5. Partition Infrastructure (Building/PWD/Server/Safety) vs Power & Network
+        // Prevents stale powerNetwork state from overwriting Submodule 4 fields on saveDraft
         if (c.infrastructure) {
-          setInfrastructure((prev) => ({ ...prev, ...c.infrastructure }));
-          setPowerNetwork((prev) => ({ ...prev, ...c.infrastructure }));
+          const POWER_KEYS = new Set([
+            'electricityConnectionAvailable', 'electricityProvider', 'connectionType',
+            'specifiedConnectionType', 'sanctionedLoadKw', 'avgMonthlyKwh',
+            'electricityBillAvailable', 'upsAvailable', 'upsCapacityKva', 'upsModel',
+            'upsBackupDurationMins', 'gensetAvailable', 'gensetCapacityKva',
+            'generatorFuelType', 'generatorModel', 'backupGensetAvailable',
+            'backupGensetCapacityKva', 'powerBackupSufficient', 'electricianAvailableOnsite',
+            'networkAdminsCount', 'networkAdminsDetails', 'networkAdmins',
+            'coreSwitch1Gbps', 'primaryInternet', 'primaryIspName', 'primaryBandwidthLabel',
+            'backupInternet', 'secondaryIspName', 'secondaryBandwidthLabel',
+            'backupDonglesAvailable', 'extraHardwareAvailable', 'spareHardwareItems',
+            'extraHardwareItems', 'ipScanningAvailable', 'networkDiagramAvailable',
+            'lanType', 'lanSpeed', 'dhcpAvailable', 'dedicatedInternetLine',
+            'secondaryIspAvailable', 'secondaryBandwidthMbps', 'primaryBandwidthMbps',
+            'lanStructured', 'switchType', 'generatorAvailable', 'generatorCapacityKva',
+            'dgFuelArrangement', 'autoSwitchover',
+          ]);
+
+          const buildingPart = {};
+          const powerPart = {};
+          for (const [k, v] of Object.entries(c.infrastructure)) {
+            if (POWER_KEYS.has(k)) {
+              powerPart[k] = v;
+            } else {
+              buildingPart[k] = v;
+            }
+          }
+          setInfrastructure((prev) => ({ ...prev, ...buildingPart }));
+          setPowerNetwork((prev) => ({ ...prev, ...powerPart }));
         }
 
         if (c.buildings && Array.isArray(c.buildings) && c.buildings.length > 0) {
@@ -245,6 +307,12 @@ export default function MyCentreProfilePage() {
         // 6. Bank Account
         if (c.bankAccount) {
           const b = c.bankAccount;
+          const chequeDoc = (c.documents || []).find(
+            (d) => String(d.documentType || '').toLowerCase() === 'cancelled_cheque'
+          );
+          const passbookDoc = (c.documents || []).find(
+            (d) => String(d.documentType || '').toLowerCase() === 'bank_passbook'
+          );
           setBank({
             accountName: b.accountName || '',
             bankName: b.bankName || '',
@@ -257,8 +325,11 @@ export default function MyCentreProfilePage() {
                 ? 'Savings'
                 : 'Current'
               : '',
-            cancelledChequeUrl: b.cancelledChequeUrl || '',
-            proofFileName: b.proofFileName || '',
+            cancelledChequeUrl: b.cancelledChequeUrl || chequeDoc?.fileUrl || '',
+            proofFileName: b.proofFileName || chequeDoc?.fileName || '',
+            passbookUrl: b.passbookUrl || b.bankPassbookUrl || passbookDoc?.fileUrl || '',
+            bankPassbookUrl: b.passbookUrl || b.bankPassbookUrl || passbookDoc?.fileUrl || '',
+            passbookFileName: b.passbookFileName || passbookDoc?.fileName || '',
           });
         }
       }
@@ -283,163 +354,23 @@ export default function MyCentreProfilePage() {
     'PM_REVIEW',
   ]);
 
-  const computeSubmoduleStatus = (submoduleKey) => {
-    const hasVal = (v) => v !== undefined && v !== null && String(v).trim() !== '';
-
-    if (submoduleKey === SUBMODULE_KEYS.BASIC_INFO) {
-      const anyFilled = Object.entries(basicInfo).some(([, v]) =>
-        typeof v === 'boolean' ? true : hasVal(v)
-      );
-      const isComplete =
-        hasVal(basicInfo.centreName) &&
-        hasVal(basicInfo.centreCategory) &&
-        (hasVal(basicInfo.centreType) || hasVal(basicInfo.organizationType)) &&
-        hasVal(basicInfo.centreAddress) &&
-        hasVal(basicInfo.stateName) &&
-        hasVal(basicInfo.cityName) &&
-        hasVal(basicInfo.pincode) &&
-        (hasVal(basicInfo.officialEmail) || hasVal(basicInfo.centreOfficialEmail)) &&
-        hasVal(basicInfo.officialMobile) &&
-        hasVal(basicInfo.actualNodes) &&
-        hasVal(basicInfo.examNodes);
-      return isComplete ? 'COMPLETED' : anyFilled ? 'IN_PROGRESS' : 'NOT_STARTED';
-    }
-
-    if (submoduleKey === SUBMODULE_KEYS.PERSONNEL) {
-      const pFields = [
-        'fullName', 'designation', 'contactNumber', 'email', 'aadhaarNumber',
-        'fatherName', 'motherName', 'permanentAddress', 'currentAddress',
-        'photoUrl', 'idProofUrl', 'policeVerificationUrl', 'tcaLetterUrl',
-      ];
-      const anyPersonnel =
-        ['owner', 'cs', 'it', 'electrician'].some((role) =>
-          pFields.some((f) => hasVal(personnel[role]?.[f]))
-        ) ||
-        mediaAssets.some(
-          (m) =>
-            ['PERSONNEL', 'CentreContact'].includes(m.entityType) ||
-            /owner|electrician|cs_|it_/i.test(m.fieldKey || '')
-        );
-      const isComplete =
-        hasVal(personnel.owner?.fullName) &&
-        String(personnel.owner?.contactNumber || '').trim().length === 10;
-      return isComplete ? 'COMPLETED' : anyPersonnel ? 'IN_PROGRESS' : 'NOT_STARTED';
-    }
-
-    if (submoduleKey === SUBMODULE_KEYS.DOCUMENTS) {
-      if (documents.length === 0) return 'NOT_STARTED';
-      const uploadedTypes = new Set(
-        documents.map((d) => String(d.documentType || '').toLowerCase())
-      );
-      const hasRegCert =
-        uploadedTypes.has('registration_certificate') ||
-        uploadedTypes.has('shop_act') ||
-        uploadedTypes.has('msme_certificate') ||
-        uploadedTypes.has('establishment_documents');
-      const hasElecBill =
-        uploadedTypes.has('current_electricity_bill') ||
-        uploadedTypes.has('electricity_bill');
-      const commonDone =
-        uploadedTypes.has('mou') &&
-        uploadedTypes.has('nda') &&
-        hasRegCert &&
-        hasElecBill &&
-        uploadedTypes.has('notarized_affidavit') &&
-        uploadedTypes.has('willingness_letter') &&
-        uploadedTypes.has('signature_authorization');
-      return commonDone ? 'COMPLETED' : 'IN_PROGRESS';
-    }
-
-    if (submoduleKey === SUBMODULE_KEYS.BUILDING_INFRA) {
-      const triKeys = [
-        'elevatorAvailable', 'wheelchairAvailable', 'suitablePwd', 'rampFacility',
-        'railingSupport', 'serverRoomAvailable', 'acInServerRoom', 'serverRoomUpsNetwork',
-        'dedicatedServerRoom', 'serverRoomCctvAvailable',
-      ];
-      const strNumKeys = [
-        'buildingType', 'specifiedBuildingType', 'noOfFloors', 'noOfLifts',
-        'noOfEntryGates', 'noOfExitGates', 'buildingNameWing', 'floorBuildingDetails',
-        'washroomsEachFloor', 'maleWashroomsEachFloor', 'femaleWashroomsEachFloor',
-        'noOfCctvCameras', 'cctvAreas', 'drinkingWaterArea', 'serverRoomCctvCount',
-      ];
-      const boolTrueKeys = [
-        'parkingAvailable', 'candidateParkingInside', 'receptionArea', 'waitingArea',
-        'maleWashroom', 'femaleWashroom', 'separateWashrooms', 'drinkingWater',
-        'acAvailable', 'lockerFacility', 'separateEntryExit', 'cctvLobby',
-        'printerAvailable', 'jammerAvailable', 'phFriendly',
-      ];
-      const anyBuilding =
-        buildings.length > 0 ||
-        triKeys.some((k) => typeof infrastructure[k] === 'boolean') ||
-        strNumKeys.some((k) => hasVal(infrastructure[k])) ||
-        boolTrueKeys.some((k) => infrastructure[k] === true) ||
-        mediaAssets.some(
-          (m) =>
-            ['BUILDING', 'FLOOR', 'LAB', 'INFRASTRUCTURE'].includes(
-              String(m.entityType || '').toUpperCase()
-            ) && !/ups|generator|genset|isp|network|electricity|fire/i.test(m.fieldKey || '')
-        );
-      const isComplete =
-        buildings.length > 0 &&
-        hasVal(infrastructure.buildingType) &&
-        hasVal(infrastructure.noOfFloors);
-      return isComplete ? 'COMPLETED' : anyBuilding ? 'IN_PROGRESS' : 'NOT_STARTED';
-    }
-
-    if (submoduleKey === SUBMODULE_KEYS.POWER_NETWORK) {
-      const triKeys = [
-        'electricityConnectionAvailable', 'electricityBillAvailable', 'upsAvailable',
-        'gensetAvailable', 'fireExtinguisherAvailable', 'fireNocAvailable',
-        'emergencyExitAvailable', 'firstAidAvailable', 'medicalFacilityNearby',
-      ];
-      const strNumKeys = [
-        'electricityProvider', 'connectionType', 'specifiedConnectionType',
-        'sanctionedLoadKw', 'avgMonthlyKwh', 'upsCapacityKva', 'upsModel',
-        'upsBackupDurationMins', 'gensetCapacityKva', 'generatorFuelType',
-        'generatorModel', 'ispName', 'bandwidthMbps', 'primaryIsp',
-        'primaryBandwidthMbps', 'secondaryIsp', 'secondaryBandwidthMbps',
-        'lanSpeed', 'fireExtinguishersCount', 'nearestHospitalDistanceKm',
-        'nearestMedicalFacilityName', 'ambulanceContactNumber',
-      ];
-      const boolTrueKeys = ['dhcpAvailable', 'doctorOnCall'];
-      const anyPower =
-        triKeys.some((k) => typeof powerNetwork[k] === 'boolean') ||
-        strNumKeys.some((k) => hasVal(powerNetwork[k])) ||
-        boolTrueKeys.some((k) => powerNetwork[k] === true) ||
-        mediaAssets.some((m) =>
-          /ups|generator|genset|isp|network|electricity|fire/i.test(m.fieldKey || '')
-        );
-      const isComplete =
-        typeof powerNetwork.electricityConnectionAvailable === 'boolean' &&
-        typeof powerNetwork.upsAvailable === 'boolean' &&
-        (hasVal(powerNetwork.primaryIsp) || hasVal(powerNetwork.ispName));
-      return isComplete ? 'COMPLETED' : anyPower ? 'IN_PROGRESS' : 'NOT_STARTED';
-    }
-
-    if (submoduleKey === SUBMODULE_KEYS.BANK_DETAILS) {
-      const bankKeys = [
-        'accountName', 'bankName', 'branchName', 'accountNumber',
-        'ifscCode', 'accountType', 'cancelledChequeUrl', 'proofFileName',
-      ];
-      const anyBank = bankKeys.some((k) => hasVal(bank[k]));
-      const isComplete =
-        hasVal(bank.accountName) &&
-        hasVal(bank.bankName) &&
-        hasVal(bank.accountNumber) &&
-        String(bank.ifscCode || '').trim().length === 11 &&
-        hasVal(bank.accountType);
-      return isComplete ? 'COMPLETED' : anyBank ? 'IN_PROGRESS' : 'NOT_STARTED';
-    }
-
-    return 'NOT_STARTED';
-  };
+  const completenessMap = evaluateSubmoduleCompleteness({
+    basicInfo,
+    personnel,
+    documents,
+    infrastructure,
+    buildings,
+    powerNetwork,
+    bank,
+    mediaAssets,
+  });
 
   const getSubmoduleReview = (submoduleKey) => {
     const rawReview = submoduleReviews.find((r) => r.submoduleKey === submoduleKey);
     if (rawReview && PROTECTED_REVIEW_STATUSES.has(rawReview.status)) {
       return rawReview;
     }
-    const derivedStatus = computeSubmoduleStatus(submoduleKey);
+    const derivedStatus = completenessMap[submoduleKey]?.status || 'NOT_STARTED';
     const persistedStatus = rawReview?.status;
     const finalStatus =
       derivedStatus !== 'NOT_STARTED'
@@ -469,7 +400,7 @@ export default function MyCentreProfilePage() {
   };
 
   // ── Save Draft Operation ──────────────────────────────────────────────────
-  const handleSaveDraft = async () => {
+  const handleSaveDraft = async ({ silent = false } = {}) => {
     setSaving(true);
     setValidationErrors({});
 
@@ -493,7 +424,9 @@ export default function MyCentreProfilePage() {
 
       const res = await apiClient.post(ENDPOINTS.CENTRE_PORTAL.DRAFT, payload);
       if (res && res.success) {
-        showNotification('Centre profile draft saved to database successfully.');
+        if (!silent) {
+          showNotification('Centre profile draft saved to database successfully.');
+        }
         setExistingCentre(res.data);
         if (res.data?.buildings && Array.isArray(res.data.buildings)) {
           setBuildings(res.data.buildings);
@@ -505,7 +438,9 @@ export default function MyCentreProfilePage() {
       }
       return false;
     } catch (err) {
-      showNotification(err.message || 'Failed to save centre draft.', 'error');
+      if (!silent) {
+        showNotification(err.message || 'Failed to save centre draft.', 'error');
+      }
       return false;
     } finally {
       setSaving(false);
@@ -542,42 +477,52 @@ export default function MyCentreProfilePage() {
     });
   };
 
-  // ── Document Upload ───────────────────────────────────────────────────────
-  const handleUploadDocument = async (docData) => {
-    setUploadingDocType(docData.documentType);
-    try {
-      if (!existingCentre?.id) {
-        await handleSaveDraft();
-      }
+  // ── Document Upload (Serialized queue prevents concurrent MySQL write conflicts) ──
+  const handleUploadDocument = (docData) => {
+    setUploadingDocTypes((prev) =>
+      prev.includes(docData.documentType) ? prev : [...prev, docData.documentType]
+    );
 
-      const res = await postWithChunkFallback(ENDPOINTS.CENTRE_PORTAL.UPLOAD_DOC, docData);
-      if (res && res.success) {
-        showNotification(`${docData.documentName} uploaded successfully.`);
-        setDocuments((prev) => {
-          const filtered = prev.filter((d) => d.documentType !== docData.documentType);
-          return [res.data, ...filtered];
-        });
-
-        if (docData.documentType === 'cancelled_cheque') {
-          setBank((prev) => ({
-            ...prev,
-            cancelledChequeUrl: docData.fileUrl,
-            proofFileName: docData.fileName,
-          }));
-        } else if (docData.documentType === 'bank_passbook') {
-          setBank((prev) => ({
-            ...prev,
-            bankPassbookUrl: docData.fileUrl,
-            passbookFileName: docData.fileName,
-          }));
+    const runUpload = async () => {
+      try {
+        if (!existingCentre?.id) {
+          await handleSaveDraft({ silent: true });
         }
+
+        const res = await postWithChunkFallback(ENDPOINTS.CENTRE_PORTAL.UPLOAD_DOC, docData);
+        if (res && res.success) {
+          showNotification(`${docData.documentName} uploaded successfully.`);
+          setDocuments((prev) => {
+            const filtered = prev.filter((d) => d.documentType !== docData.documentType);
+            return [res.data, ...filtered];
+          });
+
+          if (docData.documentType === 'cancelled_cheque') {
+            setBank((prev) => ({
+              ...prev,
+              cancelledChequeUrl: docData.fileUrl,
+              proofFileName: docData.fileName,
+            }));
+          } else if (docData.documentType === 'bank_passbook') {
+            setBank((prev) => ({
+              ...prev,
+              passbookUrl: docData.fileUrl,
+              bankPassbookUrl: docData.fileUrl,
+              passbookFileName: docData.fileName,
+            }));
+          }
+        }
+      } catch (err) {
+        showNotification(err.message || 'Failed to upload document.', 'error');
+        throw err;
+      } finally {
+        setUploadingDocTypes((prev) => prev.filter((t) => t !== docData.documentType));
       }
-    } catch (err) {
-      showNotification(err.message || 'Failed to upload document.', 'error');
-      throw err;
-    } finally {
-      setUploadingDocType(null);
-    }
+    };
+
+    const queued = docUploadQueueRef.current.catch(() => undefined).then(runUpload);
+    docUploadQueueRef.current = queued.catch(() => undefined);
+    return queued;
   };
 
   // ── Media Photo Upload & Delete ───────────────────────────────────────────
@@ -699,6 +644,13 @@ export default function MyCentreProfilePage() {
     if (Number(basicInfo.examNodes || 0) > Number(basicInfo.actualNodes || basicInfo.totalNodes || 0)) {
       errors.examNodes = 'Exam Nodes cannot exceed Actual Nodes.';
     }
+    if (
+      basicInfo.previousExamConducted === true &&
+      !basicInfo.previousExamName?.trim() &&
+      !basicInfo.previousEduExam?.trim()
+    ) {
+      errors.previousExamName = 'Previous Conducted Exam Name is required when Previous Exam Conducted is Yes.';
+    }
 
     if (Object.keys(errors).length > 0) {
       setValidationErrors(errors);
@@ -772,19 +724,54 @@ export default function MyCentreProfilePage() {
     }
 
     setSubmitting(true);
+    setSubmitError(null);
     try {
       // 1. Save latest draft
-      await handleSaveDraft();
+      const savedOk = await handleSaveDraft({ silent: true });
+      if (!savedOk) {
+        const msg = 'Could not save your latest draft changes before submitting. Please try again.';
+        setSubmitError(msg);
+        showNotification(msg, 'error');
+        return;
+      }
 
       // 2. Submit application
       const res = await apiClient.post(ENDPOINTS.CENTRE_PORTAL.SUBMIT);
       if (res && res.success) {
-        showNotification('Centre Application submitted for PM & Operations review!', 'success');
+        const confirmMsg =
+          res.data?.message ||
+          'Centre application submitted successfully for PM & Operations review!';
         setShowSubmitModal(false);
-        await loadProfile();
+        setSubmitError(null);
+        setExistingCentre((prev) => ({
+          ...(prev || {}),
+          ...(res.data?.centre || {}),
+          centreStatus: res.data?.centre?.centreStatus || 'Registered',
+        }));
+        setSubmoduleReviews((prev) =>
+          SUBMODULE_CONFIG.map((s) => {
+            const existing = prev.find((r) => r.submoduleKey === s.key);
+            if (existing?.status === 'VERIFIED') return existing;
+            return { ...(existing || {}), submoduleKey: s.key, status: 'SUBMITTED', reworkReason: null };
+          })
+        );
+        setSubmissionSuccessBanner(confirmMsg);
+        showNotification(confirmMsg, 'success', 7000);
+        setTimeout(() => {
+          navigate(ROUTES.CENTRE.DASHBOARD, {
+            replace: true,
+            state: { submissionSuccess: confirmMsg },
+          });
+        }, 1200);
+      } else {
+        const errMsg = res?.error?.message || res?.message || 'Failed to submit centre application.';
+        setSubmitError(errMsg);
+        showNotification(errMsg, 'error');
       }
     } catch (err) {
-      showNotification(err.message || 'Failed to submit centre application.', 'error');
+      const errMsg = err.message || 'Failed to submit centre application.';
+      setSubmitError(errMsg);
+      showNotification(errMsg, 'error');
     } finally {
       setSubmitting(false);
     }
@@ -835,12 +822,12 @@ export default function MyCentreProfilePage() {
             position: 'fixed',
             top: 24,
             right: 24,
-            zIndex: 9999,
+            zIndex: 100000,
             padding: '12px 20px',
             borderRadius: 'var(--radius-md, 8px)',
             background: toast.type === 'error' ? 'var(--color-danger, #dc2626)' : 'var(--color-success, #16a34a)',
             color: '#ffffff',
-            boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.1)',
+            boxShadow: '0 10px 15px -3px rgba(0, 0, 0, 0.15)',
             fontWeight: 600,
             fontSize: '0.875rem',
             display: 'flex',
@@ -850,6 +837,37 @@ export default function MyCentreProfilePage() {
         >
           {toast.type === 'error' ? <AlertCircle size={18} /> : <CheckCircle2 size={18} />}
           {toast.message}
+        </div>
+      )}
+
+      {/* ── Final Submission Confirmation Banner ── */}
+      {submissionSuccessBanner && (
+        <div
+          role="status"
+          style={{
+            padding: '14px 18px',
+            borderRadius: 10,
+            background: '#ecfdf5',
+            border: '1px solid #86efac',
+            color: '#166534',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'space-between',
+            gap: 12,
+          }}
+        >
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, fontWeight: 600, fontSize: '0.9rem' }}>
+            <CheckCircle2 size={18} color="#16a34a" />
+            <span>{submissionSuccessBanner}</span>
+          </div>
+          <button
+            type="button"
+            onClick={() => setSubmissionSuccessBanner(null)}
+            style={{ background: 'transparent', border: 'none', color: '#166534', cursor: 'pointer', padding: 4 }}
+            aria-label="Dismiss confirmation"
+          >
+            <X size={16} />
+          </button>
         </div>
       )}
 
@@ -1028,6 +1046,24 @@ export default function MyCentreProfilePage() {
                   >
                     <CheckCircle2 size={10} /> COMPLETED
                   </span>
+                ) : rev.status === 'SUBMITTED' ? (
+                  <span
+                    className="badge"
+                    style={{
+                      fontSize: '0.68rem',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: 4,
+                      padding: '2px 8px',
+                      borderRadius: 9999,
+                      background: '#dbeafe',
+                      color: '#1e40af',
+                      border: '1px solid #bfdbfe',
+                      fontWeight: 700,
+                    }}
+                  >
+                    <Send size={10} /> SUBMITTED
+                  </span>
                 ) : rev.status === 'IN_PROGRESS' ? (
                   <span
                     className="badge badge-warning"
@@ -1089,7 +1125,8 @@ export default function MyCentreProfilePage() {
             onUploadDocument={handleUploadDocument}
             onDeleteDocument={handleDeleteDocument}
             onViewDocument={handleViewDocument}
-            uploadingDocType={uploadingDocType}
+            uploadingDocType={uploadingDocTypes[0] || null}
+            uploadingDocTypes={uploadingDocTypes}
           />
         )}
 
@@ -1205,7 +1242,10 @@ export default function MyCentreProfilePage() {
               <button
                 type="button"
                 className="btn btn-primary"
-                onClick={() => setShowSubmitModal(true)}
+                onClick={() => {
+                  setSubmitError(null);
+                  setShowSubmitModal(true);
+                }}
                 style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               >
                 <Send size={14} /> Final Submit Application
@@ -1305,9 +1345,15 @@ export default function MyCentreProfilePage() {
       {/* ── Complete Application Preview & Final Submit Modal ── */}
       <ApplicationPreviewModal
         isOpen={showSubmitModal}
-        onClose={() => setShowSubmitModal(false)}
+        onClose={() => {
+          if (!submitting) {
+            setSubmitError(null);
+            setShowSubmitModal(false);
+          }
+        }}
         onConfirmSubmit={handleFinalSubmit}
         submitting={submitting}
+        submitError={submitError}
         basicInfo={basicInfo}
         personnel={personnel}
         documents={documents}
